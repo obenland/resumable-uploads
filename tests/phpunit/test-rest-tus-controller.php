@@ -1607,6 +1607,232 @@ class Test_Uploads_Unleashed_TUS_Controller extends WP_Test_REST_Controller_Test
 	}
 
 	/**
+	 * Test an attachment that WordPress refuses to create leaves neither a file nor an upload behind.
+	 */
+	public function test_rejected_attachment_leaves_nothing_behind(): void {
+		$upload_id  = $this->create_upload_session( array( 'length' => 13 ) );
+		$moved_file = '';
+		$capture    = static function ( array $upload ) use ( &$moved_file ): array {
+			$moved_file = $upload['file'];
+			return $upload;
+		};
+		add_filter( 'wp_handle_upload', $capture );
+		add_filter( 'wp_insert_post_empty_content', '__return_true' );
+
+		$response = $this->send_chunk( $upload_id, 0, 'test data 123' );
+
+		remove_filter( 'wp_handle_upload', $capture );
+		remove_filter( 'wp_insert_post_empty_content', '__return_true' );
+
+		$this->assertTrue( $response->is_error() );
+		$this->assertSame( 0, $this->count_attachments() );
+		$this->assertNotEmpty( $moved_file );
+		$this->assertFileDoesNotExist( $moved_file );
+		$this->assertErrorResponse( 'rest_upload_not_found', $this->send_head( $upload_id ), 404 );
+	}
+
+	/**
+	 * Test the result of a custom finalization is stored, so a client that missed the response gets the same one.
+	 */
+	public function test_custom_finalize_result_is_replayed(): void {
+		$upload_id = $this->create_upload_session( array( 'length' => 13 ) );
+		$calls     = 0;
+		$finalize  = static function () use ( &$calls ): array {
+			++$calls;
+			return array(
+				'id'  => 999,
+				'url' => 'https://cdn.example.com/file.txt',
+			);
+		};
+		add_filter( 'uploads_unleashed_finalize_upload', $finalize );
+
+		$first  = $this->send_chunk( $upload_id, 0, 'test data 123' );
+		$replay = $this->send_head( $upload_id, 'GET' );
+
+		remove_filter( 'uploads_unleashed_finalize_upload', $finalize );
+
+		$this->assertSame( 200, $replay->get_status() );
+		$this->assertSame( 'https://cdn.example.com/file.txt', $replay->get_data()['url'] );
+		$this->assertSame( $first->get_data(), $replay->get_data() );
+		$this->assertSame( 1, $calls );
+	}
+
+	/**
+	 * Test a finished upload is gone once its attachment has been deleted.
+	 */
+	public function test_finished_upload_is_not_found_after_attachment_was_deleted(): void {
+		$upload_id = $this->create_upload_session( array( 'length' => 13 ) );
+
+		wp_delete_attachment( $this->send_chunk( $upload_id, 0, 'test data 123' )->get_data()['id'], true );
+
+		$this->assertErrorResponse( 'rest_upload_not_found', $this->send_head( $upload_id ), 404 );
+		$this->assertNull( ( new Uploads_Unleashed_TUS_Upload_Session() )->get( $upload_id ) );
+	}
+
+	/**
+	 * Test an upload canceled while its last chunk arrives creates no attachment.
+	 */
+	public function test_upload_canceled_during_last_chunk_creates_no_attachment(): void {
+		$upload_id = $this->create_upload_session( array( 'length' => 13 ) );
+		$cancel    = static function ( string $received_id ): void {
+			( new Uploads_Unleashed_TUS_Upload_Session() )->delete( $received_id );
+		};
+		add_action( 'uploads_unleashed_chunk_received', $cancel );
+
+		$response = $this->send_chunk( $upload_id, 0, 'test data 123' );
+
+		remove_action( 'uploads_unleashed_chunk_received', $cancel );
+
+		$this->assertErrorResponse( 'rest_upload_not_found', $response, 404 );
+		$this->assertSame( 0, $this->count_attachments() );
+	}
+
+	/**
+	 * Test creating an upload fails when its session can't be stored.
+	 */
+	public function test_create_upload_fails_when_session_cannot_be_stored(): void {
+		$taken = ( new Uploads_Unleashed_TUS_Upload_Session() )->get( $this->create_upload_session() );
+		// WordPress doesn't store a transient again when its value is unchanged.
+		$reuse = static function () use ( $taken ): array {
+			return $taken;
+		};
+		add_filter( 'uploads_unleashed_session_data', $reuse );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
+		$request->set_header( 'Upload-Length', '1024' );
+		$request->set_header( 'Upload-Metadata', 'filename ' . base64_encode( 'test.txt' ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		remove_filter( 'uploads_unleashed_session_data', $reuse );
+
+		$this->assertErrorResponse( 'tus_session_create_failed', $response, 500 );
+	}
+
+	/**
+	 * Test a chunk that no longer fits on the disk fails, and doesn't count as received.
+	 */
+	public function test_patch_fails_when_disk_is_full(): void {
+		if ( ! file_exists( '/dev/full' ) ) {
+			$this->markTestSkipped( 'This system has no device that is always full.' );
+		}
+
+		$upload_id  = $this->create_upload_session( array( 'length' => 13 ) );
+		$chunk_path = ( new Uploads_Unleashed_TUS_Chunk_Storage() )->get_path( $upload_id );
+
+		// Linux answers every write to this device with "no space left".
+		symlink( '/dev/full', $chunk_path );
+
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- PHP reports the failed write too.
+		$response = @$this->send_chunk( $upload_id, 0, 'test data 123' );
+
+		$this->assertErrorResponse( 'tus_chunk_write_failed', $response, 500 );
+		$this->assertSame( '0', (string) $this->send_head( $upload_id )->get_headers()['Upload-Offset'] );
+	}
+
+	/**
+	 * Test an image resumed after a crash is still processed the way the block editor asked for.
+	 *
+	 * @dataProvider data_params_of_resumed_images
+	 *
+	 * @param array  $params     The upload's params.
+	 * @param string $thumbnail  Expected MIME type of the thumbnail, or an empty string for no sub-sizes.
+	 */
+	public function test_resumed_image_honors_upload_params( array $params, string $thumbnail ): void {
+		if ( ! wp_image_editor_supports( array( 'mime_type' => 'image/webp' ) ) ) {
+			$this->markTestSkipped( 'The image editor does not support WebP.' );
+		}
+
+		$fixture   = DIR_TESTDATA . '/images/canola.jpg';
+		$upload_id = $this->create_upload_session(
+			array(
+				'filename' => 'canola.jpg',
+				'filetype' => 'image/jpeg',
+				'length'   => filesize( $fixture ),
+				'params'   => $params,
+			)
+		);
+		$to_webp   = static function (): array {
+			return array( 'image/jpeg' => 'image/webp' );
+		};
+		$crash     = static function (): void {
+			throw new RuntimeException( 'Simulated timeout' );
+		};
+		add_filter( 'big_image_size_threshold', $crash );
+
+		try {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading fixture in test.
+			$this->send_chunk( $upload_id, 0, file_get_contents( $fixture ) );
+			$this->fail( 'Expected the simulated timeout.' );
+		} catch ( RuntimeException $e ) {
+			$this->assertSame( 'Simulated timeout', $e->getMessage() );
+		} finally {
+			// A crash ends the process, and with it the filters that core added for this image.
+			$this->_restore_hooks();
+		}
+		add_filter( 'image_editor_output_format', $to_webp );
+
+		$attachment_id = $this->send_head( $upload_id, 'GET' )->get_data()['id'];
+		$sizes         = wp_get_attachment_metadata( $attachment_id )['sizes'];
+
+		// The params only apply to this image, not to later ones in the same request.
+		$output_format = apply_filters( 'image_editor_output_format', array(), $fixture, 'image/jpeg' );
+		$size_names    = apply_filters( 'intermediate_image_sizes_advanced', array( 'thumbnail' => array() ), array(), 0 );
+		remove_filter( 'image_editor_output_format', $to_webp );
+		wp_delete_attachment( $attachment_id, true );
+
+		$this->assertSame( $thumbnail, $sizes['thumbnail']['mime-type'] ?? '' );
+		$this->assertSame( array( 'image/jpeg' => 'image/webp' ), $output_format );
+		$this->assertArrayHasKey( 'thumbnail', $size_names );
+	}
+
+	/**
+	 * Data provider for test_resumed_image_honors_upload_params().
+	 *
+	 * @return array[] Upload params and the expected MIME type of the thumbnail.
+	 */
+	public function data_params_of_resumed_images(): array {
+		return array(
+			'no params'          => array( array(), 'image/webp' ),
+			'no sub-sizes'       => array( array( 'generate_sub_sizes' => false ), '' ),
+			'no format change'   => array( array( 'convert_format' => false ), 'image/jpeg' ),
+			'params left as yes' => array(
+				array(
+					'generate_sub_sizes' => true,
+					'convert_format'     => true,
+				),
+				'image/webp',
+			),
+		);
+	}
+
+	/**
+	 * Test a file that isn't an image gets its metadata when finalization resumes after a crash.
+	 */
+	public function test_resumed_file_gets_its_metadata(): void {
+		$upload_id = $this->create_upload_session( array( 'length' => 13 ) );
+		$crash     = static function (): void {
+			throw new RuntimeException( 'Simulated timeout' );
+		};
+		add_filter( 'wp_generate_attachment_metadata', $crash );
+
+		try {
+			$this->send_chunk( $upload_id, 0, 'test data 123' );
+			$this->fail( 'Expected the simulated timeout.' );
+		} catch ( RuntimeException $e ) {
+			$this->assertSame( 'Simulated timeout', $e->getMessage() );
+		} finally {
+			remove_filter( 'wp_generate_attachment_metadata', $crash );
+		}
+
+		$attachment_id = $this->send_head( $upload_id, 'GET' )->get_data()['id'];
+
+		$this->assertSame( 13, wp_get_attachment_metadata( $attachment_id )['filesize'] );
+		$this->assertSame( 1, $this->count_attachments() );
+
+		wp_delete_attachment( $attachment_id, true );
+	}
+
+	/**
 	 * Test DELETE after completion removes the tombstone but keeps the attachment.
 	 */
 	public function test_delete_after_completion_keeps_attachment() {
@@ -2193,21 +2419,15 @@ class Test_Uploads_Unleashed_TUS_Controller extends WP_Test_REST_Controller_Test
 	}
 
 	/**
-	 * Test invalid X-HTTP-Method-Override returns 400.
-	 *
-	 * Covers the default case in handle_method_override() (lines 262-266).
+	 * Test the method override handler rejects an unknown method when its permission check didn't run.
 	 */
 	public function test_invalid_method_override_returns_error() {
-		$upload_id = $this->create_upload_session();
-
-		$request = new WP_REST_Request( 'POST', '/wp/v2/media/' . $upload_id );
+		$request = new WP_REST_Request( 'POST', '/wp/v2/media/' . $this->create_upload_session() );
 		$request->set_header( 'X-HTTP-Method-Override', 'PUT' );
 
-		$response = rest_get_server()->dispatch( $request );
+		$response = ( new Uploads_Unleashed_TUS_Controller() )->handle_method_override( $request );
 
-		$this->assertSame( 400, $response->get_status() );
-		$data = $response->get_data();
-		$this->assertSame( 'rest_invalid_method_override', $data['code'] );
+		$this->assertErrorResponse( 'rest_invalid_method_override', $response, 400 );
 	}
 
 	/**

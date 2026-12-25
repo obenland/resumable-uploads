@@ -176,6 +176,71 @@ describe( 'parallel upload limit', () => {
 		expect( instances[ 1 ].metadata.filename ).toBe( 'c.txt' );
 	} );
 
+	it( 'ignores a repeated abort event instead of dropping another upload', async () => {
+		window.uploadsUnleashed.maxConcurrentUploads = 1;
+		const upload = await loadUpload();
+		const controller = new AbortController();
+
+		upload( makeFile( 'a.txt' ) ).catch( () => {} );
+		const queued = upload( makeFile( 'b.txt' ), {
+			signal: controller.signal,
+		} );
+		upload( makeFile( 'c.txt' ) ).catch( () => {} );
+		let abortEvent;
+		controller.signal.addEventListener( 'abort', ( event ) => {
+			abortEvent = event;
+		} );
+
+		controller.abort();
+		controller.signal.dispatchEvent( abortEvent );
+		await expect( queued ).rejects.toThrow( 'Upload aborted' );
+		succeed( instances[ 0 ], 1 );
+		await flush();
+
+		expect( instances ).toHaveLength( 2 );
+		expect( instances[ 1 ].metadata.filename ).toBe( 'c.txt' );
+	} );
+
+	it( 'does not start an upload whose slot frees up because of the abort', async () => {
+		window.uploadsUnleashed.maxConcurrentUploads = 1;
+		const upload = await loadUpload();
+		const controller = new AbortController();
+
+		upload( makeFile( 'a.txt' ) ).catch( () => {} );
+		// Runs before the listener of the queued upload, which would drop it from the queue.
+		controller.signal.addEventListener( 'abort', () => {
+			window.uploadsUnleashed.maxConcurrentUploads = 3;
+			upload( makeFile( 'c.txt' ) ).catch( () => {} );
+		} );
+		const queued = upload( makeFile( 'b.txt' ), {
+			signal: controller.signal,
+		} );
+
+		controller.abort();
+		await expect( queued ).rejects.toThrow( 'Upload aborted' );
+		await flush();
+
+		expect(
+			instances.map( ( { metadata } ) => metadata.filename )
+		).toEqual( [ 'a.txt', 'c.txt' ] );
+	} );
+
+	it( 'ignores an abort after the upload finished', async () => {
+		const upload = await loadUpload();
+		const controller = new AbortController();
+		const finished = upload( makeFile( 'a.txt' ), {
+			signal: controller.signal,
+		} );
+		succeed( instances[ 0 ], 1 );
+		await finished;
+		const { Upload } = await import( 'tus-js-client' );
+
+		controller.abort();
+
+		// Aborting would delete the upload on the server.
+		expect( Upload.mock.results[ 0 ].value.abort ).not.toHaveBeenCalled();
+	} );
+
 	it( 'frees the slot when a running upload is aborted', async () => {
 		window.uploadsUnleashed.maxConcurrentUploads = 1;
 		const upload = await loadUpload();

@@ -46,5 +46,9 @@ export default defineConfig( {
 		environment: 'jsdom',
 		globals: false,
 		setupFiles: [ './tests/js/setup.js' ],
+		coverage: {
+			include: [ 'src/*.js' ],
+			thresholds: { 100: true },
+		},
 	},
 } );

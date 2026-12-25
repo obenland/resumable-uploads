@@ -119,6 +119,21 @@ describe( 'tusMiddleware', () => {
 			expect( upload ).not.toHaveBeenCalled();
 		} );
 
+		it( 'passes through requests by URL', async () => {
+			const body = new FormData();
+			body.append( 'file', new File( [ 'test' ], 'test.txt' ) );
+			const options = {
+				url: 'https://example.com/upload',
+				method: 'POST',
+				body,
+			};
+
+			await tusMiddleware( options, next );
+
+			expect( next ).toHaveBeenCalledWith( options );
+			expect( upload ).not.toHaveBeenCalled();
+		} );
+
 		it( 'passes through requests without FormData body', async () => {
 			const options = {
 				path: '/wp/v2/media',
@@ -711,6 +726,15 @@ describe( 'tusMiddleware', () => {
 			next.mockResolvedValue( new Response( '{"id":7}' ) );
 
 			expect( await tusMiddleware( options, next ) ).toEqual( { id: 7 } );
+		} );
+
+		it( 'reports a success response that is not JSON as a failed upload', async () => {
+			next.mockResolvedValue( new Response( '<br /><b>Warning</b>' ) );
+
+			await expect( tusMiddleware( options, next ) ).rejects.toEqual( {
+				code: 'invalid_json',
+				message: 'The upload failed. Please try again.',
+			} );
 		} );
 
 		it( 'uploads in chunks after the host rejected the request as too large', async () => {

@@ -9,6 +9,9 @@ npm run build          # webpack (src/ → build/) plus the minified tus-js-clie
 npm run lint           # phpcs, ESLint, package.json lint
 npm run test:js        # Vitest
 npm run start:tests && npm test   # PHPUnit in the wp-env tests environment (port 8889)
+npm run test:multisite            # the same on multisite
+npm run test:js:coverage          # Vitest, fails below 100% coverage
+npm run start:tests -- --xdebug=coverage && npm run test:coverage # PHPUnit, fails below 100% coverage
 npm run test:e2e:install          # once, installs Chromium
 npm run start && npm run test:e2e # Playwright against wp-env (port 8888)
 ```

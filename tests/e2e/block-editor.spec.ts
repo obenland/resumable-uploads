@@ -1,5 +1,5 @@
-import { test, expect } from '@playwright/test';
-import { TUS_CHUNK_SIZE, loginAsAdmin, recordTusRequests } from './utils';
+import { expect } from '@playwright/test';
+import { TUS_CHUNK_SIZE, loginAsAdmin, recordTusRequests, test } from './utils';
 
 /**
  * End-to-end coverage for the block editor `apiFetch` middleware.

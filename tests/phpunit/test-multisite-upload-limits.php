@@ -132,6 +132,43 @@ class Test_Uploads_Unleashed_Multisite_Upload_Limits extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Finalizing is rejected when the site's quota filled up while the upload was in progress.
+	 */
+	public function test_finalize_rejects_file_over_quota(): void {
+		$upload_id = $this->get_upload_id( $this->create_upload( 14 ) );
+
+		update_option( 'blog_upload_space', 0 );
+
+		$response = $this->patch_upload( $upload_id, 'test data file' );
+		$this->track_attachment( $response );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'rest_quota_exceeded', $response->get_data()['code'] );
+		$this->assertFalse( ( new Uploads_Unleashed_TUS_Chunk_Storage() )->exists( $upload_id ) );
+	}
+
+	/**
+	 * Finalizing fails when the file is gone, instead of creating an attachment without a file.
+	 */
+	public function test_finalize_fails_when_file_is_gone(): void {
+		$upload_id = $this->get_upload_id( $this->create_upload( 14 ) );
+		$take_away = static function ( $result, string $id, array $upload, string $chunk_path ) {
+			wp_delete_file( $chunk_path );
+			return $result;
+		};
+		add_filter( 'uploads_unleashed_finalize_upload', $take_away, 10, 4 );
+
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- PHP reports the missing file too.
+		$response = @$this->patch_upload( $upload_id, 'test data file' );
+		$this->track_attachment( $response );
+
+		remove_filter( 'uploads_unleashed_finalize_upload', $take_away );
+
+		$this->assertSame( 500, $response->get_status() );
+		$this->assertSame( 'rest_file_unreadable', $response->get_data()['code'] );
+	}
+
+	/**
 	 * With the space check disabled, the size limit is the per-file maximum alone.
 	 *
 	 * Neither the site quota nor pending uploads cap it, as in core's

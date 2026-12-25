@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { expect } from '@playwright/test';
+import { test as base, expect } from '@playwright/test';
 import type { Locator, Page, Request, TestInfo } from '@playwright/test';
 
 /**
@@ -16,20 +16,76 @@ export const TUS_UPLOAD_URL =
 export const TUS_CHUNK_SIZE = 5 * 1024 * 1024;
 
 /**
+ * Deletes the interrupted uploads of the page's browser, and the attachments
+ * created since the given time.
+ *
+ * @param page  Playwright `page` fixture.
+ * @param since Server time in milliseconds.
+ */
+async function deleteUploads( page: Page, since: number ): Promise< void > {
+	const nonce = await page.request.get(
+		'/wp-admin/admin-ajax.php?action=rest-nonce'
+	);
+	// Logged out, so the test didn't upload anything.
+	if ( ! nonce.ok() ) {
+		return;
+	}
+
+	const headers = { 'X-WP-Nonce': await nonce.text() };
+	const { origins } = await page.context().storageState();
+	const interrupted = origins
+		.flatMap( ( { localStorage } ) => localStorage )
+		.filter( ( { name } ) => name.startsWith( 'tus::' ) )
+		.map( ( { value } ) => JSON.parse( value ).uploadUrl );
+	for ( const uploadUrl of interrupted ) {
+		await page.request.delete( uploadUrl, { headers } );
+	}
+
+	const attachments = await page.request.get(
+		'/?rest_route=/wp/v2/media&per_page=100&_fields=id,date_gmt',
+		{ headers }
+	);
+	for ( const attachment of await attachments.json() ) {
+		if ( Date.parse( `${ attachment.date_gmt }Z` ) >= since ) {
+			const deleted = await page.request.delete(
+				`/?rest_route=/wp/v2/media/${ attachment.id }&force=true`,
+				{ headers }
+			);
+			expect( deleted.ok() ).toBe( true );
+		}
+	}
+}
+
+/**
+ * Playwright's `test`, which also deletes the uploads a test left on the server.
+ */
+export const test = base.extend< { cleanUpUploads: void } >( {
+	cleanUpUploads: [
+		async ( { page }, use ) => {
+			const response = await page.request.get( '/wp-login.php' );
+
+			await use();
+
+			await deleteUploads( page, Date.parse( response.headers().date ) );
+		},
+		{ auto: true },
+	],
+} );
+
+/**
  * Logs in as the wp-env default admin (admin / password).
  *
- * Goes via wp-login.php so the test starts from a known unauthenticated
- * state; trying to navigate directly to wp-admin assumes the cookie is
- * already set, which it isn't in a fresh browser context.
+ * Sends the login form as a request: the login screen moves the focus shortly
+ * after it loads, which can put the typed password into the username field.
  *
  * @param page Playwright `page` fixture for the current browser context.
  */
 export async function loginAsAdmin( page: Page ): Promise< void > {
-	await page.goto( '/wp-login.php' );
-	await page.locator( '#user_login' ).fill( 'admin' );
-	await page.locator( '#user_pass' ).fill( 'password' );
-	await page.locator( '#wp-submit' ).click();
-	await page.waitForURL( /\/wp-admin\// );
+	const response = await page.request.post( '/wp-login.php', {
+		form: { log: 'admin', pwd: 'password' },
+		maxRedirects: 0,
+	} );
+	expect( response.status() ).toBe( 302 );
 }
 
 /**
@@ -224,6 +280,52 @@ export async function waitForMediaNewUpload(
 	expect( id ).toBeGreaterThan( 0 );
 
 	return id;
+}
+
+/**
+ * Uploads a file on Media → Add New and drops the connection for good after
+ * the first chunk arrived.
+ *
+ * Leaves the page on Media → Add New, reloaded, with the connection back.
+ *
+ * @param page     Playwright `page` fixture, logged in.
+ * @param filePath Path of a file larger than one chunk.
+ */
+export async function interruptUpload(
+	page: Page,
+	filePath: string
+): Promise< void > {
+	let patchAttempts = 0;
+	await page.route( TUS_UPLOAD_URL, async ( route ) => {
+		if ( 'PATCH' === route.request().method() && ++patchAttempts > 1 ) {
+			await route.abort( 'internetdisconnected' );
+			return;
+		}
+		await route.fallback();
+	} );
+
+	await ( await gotoMediaNew( page ) ).setInputFiles( filePath );
+
+	// The second attempt only starts once the server acknowledged the first chunk.
+	await expect.poll( () => patchAttempts ).toBeGreaterThan( 1 );
+
+	await page.reload();
+	await page.unrouteAll( { behavior: 'ignoreErrors' } );
+}
+
+/**
+ * Makes the resume UI use a file input, as in browsers without the native
+ * file picker of Chrome, which Playwright can't drive.
+ *
+ * @param page Playwright `page` fixture.
+ */
+export async function useFileInput( page: Page ): Promise< void > {
+	await page.addInitScript( () => {
+		delete ( Window.prototype as unknown as Record< string, unknown > )
+			.showOpenFilePicker;
+		delete ( window as unknown as Record< string, unknown > )
+			.showOpenFilePicker;
+	} );
 }
 
 /**

@@ -10,14 +10,16 @@ export default defineConfig( {
 	testDir: './tests/e2e',
 	fullyParallel: false,
 	forbidOnly: !! process.env.CI,
-	retries: process.env.CI ? 2 : 0,
 	workers: 1,
+	// Uploads of several chunks take a while on a busy machine.
+	timeout: 90000,
+	expect: { timeout: 15000 },
 	reporter: process.env.CI
 		? [ [ 'github' ], [ 'html', { open: 'never' } ] ]
 		: 'html',
 	use: {
 		baseURL: `http://localhost:${ process.env.WP_ENV_PORT ?? '8888' }`,
-		trace: 'on-first-retry',
+		trace: 'retain-on-failure',
 		screenshot: 'only-on-failure',
 		video: 'retain-on-failure',
 	},

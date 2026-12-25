@@ -1,5 +1,5 @@
-import { test, expect, type Response } from '@playwright/test';
-import { createLargeImage, loginAsAdmin, uniqueFilename } from './utils';
+import { expect, type Response } from '@playwright/test';
+import { createLargeImage, loginAsAdmin, test, uniqueFilename } from './utils';
 
 /**
  * End-to-end coverage for the upload context: an upload from the media

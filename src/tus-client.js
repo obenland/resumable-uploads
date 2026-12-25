@@ -897,7 +897,7 @@ function getRequestParams( params = {} ) {
  * @param {File}                                                                 file                   The file to upload.
  * @param {Object}                                                               callbacks              Callback functions.
  * @param {(percent: number, bytesUploaded: number, bytesTotal: number) => void} [callbacks.onProgress] Progress callback.
- * @param {(attachment: Object|null) => void}                                    callbacks.onSuccess    Success callback.
+ * @param {(attachment: Object) => void}                                         callbacks.onSuccess    Success callback.
  * @param {(error: Error) => void}                                               callbacks.onError      Error callback.
  * @param {(uploadUrl: string) => void}                                          callbacks.onUrl        Called once the upload URL is known, and again on every retry.
  * @param {Object}                                                               [callbacks.params]     Params of POST /wp/v2/media to carry in Upload-Metadata.
@@ -1321,18 +1321,7 @@ function startUpload( file, options ) {
 					return;
 				}
 				settled = true;
-				if ( attachment ) {
-					resolve( attachment );
-				} else {
-					reject(
-						new Error(
-							__(
-								'Upload completed but no attachment data received',
-								'uploads-unleashed'
-							)
-						)
-					);
-				}
+				resolve( attachment );
 			},
 			onError: ( error ) => {
 				if ( settled ) {

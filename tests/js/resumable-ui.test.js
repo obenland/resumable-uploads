@@ -475,6 +475,40 @@ describe( 'resume button', () => {
 		expect( container.style.display ).toBe( 'none' );
 	} );
 
+	it( 'lets the user pick any file for an upload without a file extension', async () => {
+		setupDOM();
+		setupMoxieShim();
+		await importModule( [ createPendingUploadEntry( 'LICENSE', 4 ) ] );
+		mockShowOpenFilePicker(
+			new File( [ 'text' ], 'LICENSE', { lastModified: LAST_MODIFIED } )
+		);
+
+		document.querySelector( '.resume-upload' ).click();
+		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+		// An empty extension in the types makes the browser throw.
+		expect( window.showOpenFilePicker ).toHaveBeenCalledWith( {
+			multiple: false,
+			types: undefined,
+		} );
+		expect( document.querySelector( 'li' ) ).toBeNull();
+	} );
+
+	it( 'does not limit the fallback file input for an upload without a file extension', async () => {
+		setupDOM();
+		await importModule( [ createPendingUploadEntry( 'LICENSE', 4 ) ] );
+		const click = vi
+			.spyOn( window.HTMLInputElement.prototype, 'click' )
+			.mockImplementation( () => {} );
+
+		document.querySelector( '.resume-upload' ).click();
+
+		const [ input ] = click.mock.instances;
+		click.mockRestore();
+		expect( input.type ).toBe( 'file' );
+		expect( input.accept ).toBe( '' );
+	} );
+
 	it( 'keeps item when user cancels file picker', async () => {
 		setupDOM();
 
@@ -541,40 +575,46 @@ describe( 'resume button', () => {
 		document.createElement.mockRestore();
 	} );
 
-	it( 'shows inline error for wrong file and keeps item', async () => {
-		setupDOM();
-		setupMoxieShim();
+	it.each( [
+		[ 'name', 'wrong.jpg', 1024 ],
+		[ 'size', 'photo.jpg', 1023 ],
+	] )(
+		'shows inline error for a file with another %s and keeps item',
+		async ( property, name, size ) => {
+			setupDOM();
+			setupMoxieShim();
 
-		const size = 5242880;
-		const pending = createPendingUploadEntry( 'photo.jpg', size );
-		await importModule( [ pending ] );
+			const pending = createPendingUploadEntry( 'photo.jpg', 1024 );
+			await importModule( [ pending ] );
 
-		// Wrong file (different name).
-		const wrongFile = new File( [ 'x' ], 'wrong.txt', {
-			type: 'text/plain',
-			lastModified: LAST_MODIFIED,
-		} );
-		mockShowOpenFilePicker( wrongFile );
+			const wrongFile = new File( [ 'x'.repeat( size ) ], name, {
+				type: 'image/jpeg',
+				lastModified: LAST_MODIFIED,
+			} );
+			mockShowOpenFilePicker( wrongFile );
 
-		const alertSpy = vi.spyOn( window, 'alert' ).mockImplementation();
+			const alertSpy = vi.spyOn( window, 'alert' ).mockImplementation();
 
-		document.querySelector( '.resume-upload' ).click();
+			document.querySelector( '.resume-upload' ).click();
 
-		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+			await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
 
-		// No alert should be called - we use inline errors now
-		expect( alertSpy ).not.toHaveBeenCalled();
+			// No alert should be called - we use inline errors now
+			expect( alertSpy ).not.toHaveBeenCalled();
 
-		// Inline error should be visible
-		const errorEl = document.querySelector( '.uploads-unleashed-error' );
-		expect( errorEl.style.display ).toBe( 'block' );
-		expect( errorEl.textContent ).toContain( 'photo.jpg' );
+			// Inline error should be visible
+			const errorEl = document.querySelector(
+				'.uploads-unleashed-error'
+			);
+			expect( errorEl.style.display ).toBe( 'block' );
+			expect( errorEl.textContent ).toContain( 'photo.jpg' );
 
-		const list = document.querySelector( '.uploads-unleashed-list' );
-		expect( list.children.length ).toBe( 1 );
+			const list = document.querySelector( '.uploads-unleashed-list' );
+			expect( list.children.length ).toBe( 1 );
 
-		alertSpy.mockRestore();
-	} );
+			alertSpy.mockRestore();
+		}
+	);
 
 	it( 'shows inline error for a modified file and keeps item', async () => {
 		setupDOM();
@@ -1051,6 +1091,47 @@ describe( 'accessibility', () => {
 		expect( document.activeElement ).toBe( nextResumeBtn );
 	} );
 
+	it( 'moves focus to Cancel when the next item is waiting for confirmation', async () => {
+		setupDOM();
+		await importModule( [
+			createPendingUploadEntry( 'a.txt', 100 ),
+			createPendingUploadEntry( 'b.txt', 200 ),
+		] );
+		const list = document.querySelector( '.uploads-unleashed-list' );
+		const [ first, second ] = list.children;
+		second.querySelector( '.discard-upload' ).click();
+
+		discardItem( first );
+		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+		expect( document.activeElement ).toBe(
+			second.querySelector( '.cancel-discard' )
+		);
+	} );
+
+	it( 'moves focus to the next item when it no longer has buttons', async () => {
+		setupDOM();
+		const first = createPendingUploadEntry( 'a.txt', 100 );
+		const second = createPendingUploadEntry( 'b.txt', 200 );
+		first.uploadUrl += '-a';
+		second.uploadUrl += '-b';
+		const { getInterruptedUploads } = await importModule( [
+			first,
+			second,
+		] );
+		const list = document.querySelector( '.uploads-unleashed-list' );
+
+		// Another tab resumes the second upload, so its row turns into a message.
+		getInterruptedUploads.mockResolvedValue( [ first ] );
+		discardItem( list.children[ 1 ] );
+		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+		discardItem( list.children[ 0 ] );
+		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+		expect( list.children ).toHaveLength( 1 );
+		expect( document.activeElement ).toBe( list.children[ 0 ] );
+	} );
+
 	it( 'moves focus to last item when discarding last in list', async () => {
 		setupDOM();
 
@@ -1256,6 +1337,21 @@ describe( 'discard confirmation', () => {
 		expect( li.querySelector( '.uploads-unleashed-confirm' ) ).toBeNull();
 		expect( document.activeElement ).toBe( discardBtn );
 		expect( discardPendingUpload ).not.toHaveBeenCalled();
+	} );
+
+	it( 'keeps asking when another key is pressed', async () => {
+		setupDOM();
+		await importModule( [ createPendingUploadEntry( 'movie.mp4', 1024 ) ] );
+		const li = document.querySelector( '.uploads-unleashed-list li' );
+		li.querySelector( '.discard-upload' ).click();
+
+		li.querySelector( '.cancel-discard' ).dispatchEvent(
+			new window.KeyboardEvent( 'keydown', { key: 'Tab', bubbles: true } )
+		);
+
+		expect(
+			li.querySelector( '.uploads-unleashed-confirm' )
+		).not.toBeNull();
 	} );
 
 	it( 'labels the confirm button with the filename', async () => {
@@ -1501,6 +1597,39 @@ describe( 'resumed upload progress announcements', () => {
 			'Uploading movie.mp4: 70%',
 			'polite'
 		);
+	} );
+
+	it( 'keeps its progress when plupload picks up the file before the Resume button is done', async () => {
+		setupDOM();
+		const handlers = setupUploader();
+		await importModule( [ createPendingUploadEntry( 'movie.mp4', 100 ) ] );
+		const { speak } = await import( '@wordpress/a11y' );
+		const file = { name: 'movie.mp4', size: 100, percent: 40 };
+
+		// Plupload reports the added file while the input still handles its change event.
+		setupMoxieInput();
+		document
+			.querySelector( '.moxie-shim input' )
+			.addEventListener( 'change', () => {
+				handlers.FilesAdded( {}, [ file ] );
+				now += 6000;
+				handlers.UploadProgress( {}, file );
+			} );
+		pickFile(
+			new File( [ 'x'.repeat( 100 ) ], 'movie.mp4', {
+				lastModified: LAST_MODIFIED,
+			} )
+		);
+		document.querySelector( '.resume-upload' ).click();
+		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+		expect( document.querySelector( 'li' ) ).toBeNull();
+		speak.mockClear();
+
+		now += 6000;
+		handlers.UploadProgress( {}, file );
+
+		// 40% was already announced.
+		expect( speak ).not.toHaveBeenCalled();
 	} );
 
 	it( 'stops announcing once the upload reaches 100%', async () => {

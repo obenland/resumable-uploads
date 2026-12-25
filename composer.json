@@ -21,6 +21,13 @@
 		"lint": "phpcs",
 		"lint:fix": "phpcbf",
 		"test": "npm test",
-		"test:coverage": "phpunit --coverage-html coverage"
+		"test:coverage": [
+			"BOOTSTRAP_COVERAGE=coverage/single-load.cov XDEBUG_MODE=coverage WP_MULTISITE=0 phpunit --coverage-php coverage/single.cov",
+			"BOOTSTRAP_COVERAGE=coverage/multisite-load.cov XDEBUG_MODE=coverage WP_MULTISITE=1 phpunit --coverage-php coverage/multisite.cov",
+			"XDEBUG_MODE=coverage php tests/direct-access.php uploads-unleashed.php coverage/direct-plugin.cov",
+			"XDEBUG_MODE=coverage php tests/direct-access.php uninstall.php coverage/direct-uninstall.cov",
+			"WP_CLI_COVERAGE=coverage/wp-cli.cov XDEBUG_MODE=coverage wp tus list --require=tests/wp-cli-coverage.php",
+			"php tests/merge-coverage.php coverage/php coverage/single-load.cov coverage/single.cov coverage/multisite-load.cov coverage/multisite.cov coverage/direct-plugin.cov coverage/direct-uninstall.cov coverage/wp-cli.cov"
+		]
 	}
 }

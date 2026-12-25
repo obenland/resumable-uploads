@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Request } from '@playwright/test';
+import { expect, type Page, type Request } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -6,6 +6,7 @@ import {
 	createLargeImage,
 	findAttachments,
 	loginAsAdmin,
+	test,
 } from './utils';
 
 /**
@@ -244,6 +245,7 @@ test.describe( 'Uploads Unleashed', () => {
 			}
 		);
 
+		const failed = page.waitForEvent( 'requestfailed', isChunk );
 		await page
 			.locator( '.moxie-shim input[type="file"]' )
 			.first()
@@ -253,10 +255,8 @@ test.describe( 'Uploads Unleashed', () => {
 				buffer: await createLargeImage( 12 * 1024 * 1024 ),
 			} );
 
-		await expect.poll( () => chunks ).toBe( 2 );
-
-		// tus used to give up at once while the browser was offline.
-		await page.waitForTimeout( 3000 );
+		// tus used to give up as soon as a request failed while the browser was offline.
+		await failed;
 		await expect( page.locator( '.upload-error' ) ).toHaveCount( 0 );
 		await context.setOffline( false );
 

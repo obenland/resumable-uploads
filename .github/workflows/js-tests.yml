@@ -38,5 +38,6 @@ jobs:
             - name: Build
               run: npm run build
 
+            # Fails when less than 100% of the code in src is covered.
             - name: Run JavaScript tests
-              run: npm run test:js
+              run: npm run test:js:coverage
