@@ -93,6 +93,47 @@ test.describe( 'TUS uploads on Media → Add New', () => {
 		expect( await getAttachmentFileSize( page, attachment ) ).toBe( size );
 	} );
 
+	test( 'continues where it stopped when the server is briefly overloaded', async ( {
+		page,
+	}, testInfo ) => {
+		const size = 2 * TUS_CHUNK_SIZE + 1024;
+		const filename = uniqueFilename( 'tus-overload', 'txt' );
+		const filePath = await createTextFile( testInfo, filename, size );
+
+		// Fail the second chunk, and then the first requests that ask where to continue.
+		const failures = [ 503, 503, 429 ];
+		let chunks = 0;
+		await page.route( TUS_UPLOAD_URL, async ( route ) => {
+			if ( 'PATCH' === route.request().method() ) {
+				chunks++;
+			}
+			if ( chunks > 1 && failures.length ) {
+				await route.fulfill( { status: failures.shift() } );
+				return;
+			}
+			await route.fallback();
+		} );
+
+		const requests = recordTusRequests( page );
+		const input = await gotoMediaNew( page );
+		await input.setInputFiles( filePath );
+
+		await waitForMediaNewUpload( page, filename, 60000 );
+
+		expect( failures ).toHaveLength( 0 );
+		expect( requests.creations ).toHaveLength( 1 );
+		expect(
+			requests.patches.map(
+				( request ) => request.headers()[ 'upload-offset' ]
+			)
+		).toEqual( [
+			'0',
+			String( TUS_CHUNK_SIZE ),
+			String( TUS_CHUNK_SIZE ),
+			String( 2 * TUS_CHUNK_SIZE ),
+		] );
+	} );
+
 	test( 'resumes an interrupted upload after a reload through the resume UI', async ( {
 		page,
 	}, testInfo ) => {

@@ -275,6 +275,9 @@ Manages physical chunk files on disk:
    - If the offset equals the length, tus-js-client succeeds with the
      bodyless HEAD response, and the client fetches the attachment from
      the upload URL (or the X-WP-Upload-Attachment-ID header)
+   - After a 404 or 410, the upload is gone and starts over. After a 423,
+     429 or 5xx, the client asks again later. After any other error, the
+     upload fails, but stays resumable
 ```
 
 ## Extension Points
