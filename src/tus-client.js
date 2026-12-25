@@ -1289,6 +1289,17 @@ function startUpload( file, options ) {
 					requestParams === ( metadata?.request_params ?? '' )
 			);
 			if ( previousUpload ) {
+				if ( options.resumeAny ) {
+					const { metadata } = tusUpload.options;
+
+					// tus sends these if the server lost the upload; the flags are about who processes images now.
+					tusUpload.options.metadata = {
+						...previousUpload.metadata,
+						generate_sub_sizes:
+							metadata.generate_sub_sizes ?? 'true',
+						convert_format: metadata.convert_format ?? 'true',
+					};
+				}
 				tusUpload.resumeFromPreviousUpload( previousUpload );
 			}
 			tusUpload.start();

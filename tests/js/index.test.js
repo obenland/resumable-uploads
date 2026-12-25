@@ -25,6 +25,7 @@ vi.mock( 'tus-js-client', () => {
 		abort: vi.fn().mockResolvedValue( undefined ),
 		findPreviousUploads: vi.fn().mockResolvedValue( [] ),
 		resumeFromPreviousUpload: vi.fn(),
+		options: { metadata: {} },
 	};
 
 	return {
@@ -317,6 +318,40 @@ describe( 'upload', () => {
 					( [ { uploadUrl } ] ) => uploadUrl
 				)
 			).toEqual( expected );
+		}
+	);
+
+	it.each( [
+		[
+			'the stored params but its own image flags for the user',
+			{ resumeAny: true },
+			{ post: '1', generate_sub_sizes: 'true', convert_format: 'false' },
+		],
+		[
+			'its own params for an uploader',
+			{},
+			{ post: '2', convert_format: 'false' },
+		],
+	] )(
+		'recreates an upload the server lost with %s',
+		async ( _, options, expected ) => {
+			const file = new File( [ 'test' ], 'test.txt' );
+			upload( file );
+			const mockUpload = tus.Upload.mock.results[ 0 ].value;
+			mockUpload.options = {
+				metadata: { post: '2', convert_format: 'false' },
+			};
+			mockUpload.findPreviousUploads.mockResolvedValueOnce( [
+				{
+					uploadUrl: '/a',
+					metadata: { post: '1', generate_sub_sizes: 'false' },
+				},
+			] );
+
+			upload( file, options );
+			await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+			expect( mockUpload.options.metadata ).toEqual( expected );
 		}
 	);
 
