@@ -761,6 +761,56 @@ const UPLOAD_PARAMS = [
 ];
 
 /**
+ * Fields of core's upload forms that aren't meant for other plugins.
+ *
+ * @since 1.3.0
+ */
+const FORM_FIELDS = [ 'action', '_wpnonce', 'post_id', 'short', 'file' ];
+
+/**
+ * Adds a value to a query string, with PHP's bracket notation for nested ones.
+ *
+ * @since 1.3.0
+ *
+ * @param {URLSearchParams} query The query string.
+ * @param {string}          name  Name of the value.
+ * @param {unknown}         value The value. Empty strings, null and undefined are skipped.
+ */
+function appendToQuery( query, name, value ) {
+	if ( value && 'object' === typeof value ) {
+		Object.entries( value ).forEach( ( [ key, item ] ) =>
+			appendToQuery( query, `${ name }[${ key }]`, item )
+		);
+	} else if ( '' !== ( value ?? '' ) ) {
+		query.append( name, value );
+	}
+}
+
+/**
+ * Encodes the params that other plugins added to an upload, for example WooCommerce's `type`.
+ *
+ * The server puts them into `$_POST` while it creates the attachment, where
+ * those plugins look for them.
+ *
+ * @since 1.3.0
+ *
+ * @param {Object} [params] All params of the upload.
+ * @return {string} Query string, empty without such params.
+ */
+function getRequestParams( params = {} ) {
+	const query = new URLSearchParams();
+
+	Object.entries( params )
+		.filter(
+			( [ key ] ) =>
+				! UPLOAD_PARAMS.includes( key ) && ! FORM_FIELDS.includes( key )
+		)
+		.forEach( ( [ key, value ] ) => appendToQuery( query, key, value ) );
+
+	return query.toString();
+}
+
+/**
  * Creates a raw TUS upload instance.
  * For internal use - prefer upload() for the public API.
  *
@@ -774,6 +824,7 @@ const UPLOAD_PARAMS = [
  */
 function createTusUpload( file, callbacks ) {
 	const params = callbacks.params || {};
+	const requestParams = getRequestParams( params );
 	const tusUpload = new tus.Upload( file, {
 		...DEFAULT_TUS_OPTIONS,
 		chunkSize: getChunkSize(),
@@ -788,6 +839,7 @@ function createTusUpload( file, callbacks ) {
 						) && '' !== params[ key ]
 				).map( ( key ) => [ key, String( params[ key ] ) ] )
 			),
+			...( requestParams && { request_params: requestParams } ),
 			filename: file.name,
 			filetype: file.type || 'application/octet-stream',
 		},
@@ -1135,7 +1187,7 @@ function withUploadSlot( task, signal ) {
  * @param {Object}                                                               [options]            Upload options.
  * @param {(percent: number, bytesUploaded: number, bytesTotal: number) => void} [options.onProgress] Progress callback.
  * @param {AbortSignal}                                                          [options.signal]     AbortSignal for cancellation.
- * @param {Object}                                                               [options.params]     Params of POST /wp/v2/media for the attachment: post, title, caption, description, alt_text, generate_sub_sizes, convert_format.
+ * @param {Object}                                                               [options.params]     Params of POST /wp/v2/media for the attachment: post, title, caption, description, alt_text, generate_sub_sizes, convert_format. Any others are in `$_POST` while the attachment is created.
  * @return {Promise<Object>} Resolves with WordPress attachment data.
  *
  * @example
@@ -1218,8 +1270,18 @@ function startUpload( file, options ) {
 
 		// Check for previous uploads to resume
 		tusUpload.findPreviousUploads().then( ( previousUploads ) => {
-			if ( previousUploads.length > 0 ) {
-				tusUpload.resumeFromPreviousUpload( previousUploads[ 0 ] );
+			/*
+			 * The server keeps the params an upload started with, and they can decide who
+			 * gets to see the file. Only an upload without any, such as one resumed on
+			 * media-new.php, continues whatever is there.
+			 */
+			const wanted = getRequestParams( options.params );
+			const previousUpload = previousUploads.find(
+				( { metadata } ) =>
+					! wanted || wanted === metadata?.request_params
+			);
+			if ( previousUpload ) {
+				tusUpload.resumeFromPreviousUpload( previousUpload );
 			}
 			tusUpload.start();
 		} );

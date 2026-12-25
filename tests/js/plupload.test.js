@@ -208,15 +208,19 @@ describe( 'handleBeforeUpload', () => {
 		);
 	} );
 
-	it( 'passes the post the media modal uploads to', () => {
+	it( 'passes the post the media modal uploads to, and params of other plugins', () => {
 		const nativeFile = new File( [ 'test' ], 'test.txt' );
-		uploader.settings = { multipart_params: { post_id: 42 } };
+		uploader.settings = {
+			multipart_params: { post_id: 42, type: 'downloadable_product' },
+		};
 
 		beforeUploadHandler( uploader, createMockFile( nativeFile ) );
 
 		expect( upload ).toHaveBeenCalledWith(
 			nativeFile,
-			expect.objectContaining( { params: { post: 42 } } )
+			expect.objectContaining( {
+				params: { post_id: 42, post: 42, type: 'downloadable_product' },
+			} )
 		);
 	} );
 

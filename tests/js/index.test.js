@@ -124,8 +124,12 @@ describe( 'upload', () => {
 				caption: '',
 				alt_text: 'Alt',
 				generate_sub_sizes: false,
-				status: 'publish',
 				filename: 'evil.php',
+				action: 'upload-attachment',
+				_wpnonce: 'abc',
+				post_id: 42,
+				type: 'downloadable_product',
+				post_data: { context: 'site-icon' },
 			},
 		} );
 
@@ -134,6 +138,8 @@ describe( 'upload', () => {
 			title: 'Title',
 			alt_text: 'Alt',
 			generate_sub_sizes: 'false',
+			request_params:
+				'filename=evil.php&type=downloadable_product&post_data%5Bcontext%5D=site-icon',
 			filename: 'test.txt',
 			filetype: 'text/plain',
 		} );
@@ -282,6 +288,27 @@ describe( 'upload', () => {
 		expect( mockUpload?.resumeFromPreviousUpload ).toHaveBeenCalledWith(
 			previousUploadData
 		);
+	} );
+
+	it( 'does not resume an upload that started without the params of the uploader', async () => {
+		const file = new File( [ 'test' ], 'test.txt' );
+		const withParams = {
+			uploadUrl: '/protected',
+			metadata: { request_params: 'type=downloadable_product' },
+		};
+		upload( file );
+		const mockUpload = tus.Upload.mock.results[ 0 ].value;
+		mockUpload.findPreviousUploads.mockResolvedValueOnce( [
+			{ uploadUrl: '/public', metadata: {} },
+			withParams,
+		] );
+
+		upload( file, { params: { type: 'downloadable_product' } } );
+		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+		expect( mockUpload.resumeFromPreviousUpload.mock.calls ).toEqual( [
+			[ withParams ],
+		] );
 	} );
 
 	it( 'resolves with attachment data on success', async () => {
