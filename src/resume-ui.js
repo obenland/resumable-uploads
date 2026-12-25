@@ -10,7 +10,7 @@
 import { sprintf, __ } from '@wordpress/i18n';
 import { speak } from '@wordpress/a11y';
 import {
-	getPendingUploads,
+	getInterruptedUploads,
 	discardPendingUpload,
 } from '@uploads-unleashed/tus-client';
 import './resume-ui.css';
@@ -175,7 +175,7 @@ async function resumeUpload( pendingUpload, options = {} ) {
 /**
  * Creates a pending upload list item using DOM APIs.
  *
- * @param {Object} item               Pending upload item from getPendingUploads().
+ * @param {Object} item               Pending upload item from getInterruptedUploads().
  * @param {string} item.key           LocalStorage key.
  * @param {string} item.uploadUrl     TUS upload URL.
  * @param {string} item.filename      Original filename.
@@ -354,7 +354,7 @@ function removeListItem( li, moveFocus ) {
  * Cancel and Escape restore the buttons and return focus to Discard.
  *
  * @param {HTMLLIElement}       li        The pending upload list item.
- * @param {Object}              item      Pending upload item from getPendingUploads().
+ * @param {Object}              item      Pending upload item from getInterruptedUploads().
  * @param {() => Promise<void>} onConfirm Called when the user confirms.
  */
 function confirmDiscard( li, item, onConfirm ) {
@@ -426,8 +426,10 @@ function confirmDiscard( li, item, onConfirm ) {
 
 /**
  * Renders the pending uploads list and binds resume/discard handlers.
+ *
+ * @param {Array<Object>} pending Pending uploads from getInterruptedUploads().
  */
-function renderPendingUploads() {
+function renderPendingUploads( pending ) {
 	const container = document.getElementById( 'uploads-unleashed-pending' );
 	const list = container?.querySelector( '.uploads-unleashed-list' );
 	if ( ! container || ! list ) {
@@ -439,12 +441,6 @@ function renderPendingUploads() {
 		'aria-label',
 		__( 'Pending uploads', 'uploads-unleashed' )
 	);
-
-	const pending = getPendingUploads();
-	if ( pending.length === 0 ) {
-		container.style.display = 'none';
-		return;
-	}
 
 	list.replaceChildren(
 		...pending.map( ( item ) => {
@@ -580,13 +576,13 @@ function hookPlupload() {
 /**
  * Initializes the pending uploads UI.
  */
-function init() {
-	const pending = getPendingUploads();
+async function init() {
+	const pending = await getInterruptedUploads();
 	if ( pending.length === 0 ) {
 		return;
 	}
 
-	renderPendingUploads();
+	renderPendingUploads( pending );
 
 	// Show notice on upload.php if pending uploads exist.
 	const noticeContainer = document.getElementById(

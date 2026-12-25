@@ -664,6 +664,42 @@ function removeUploadProgress( uploadUrl ) {
 }
 
 // ============================================================================
+// Running Uploads
+// ============================================================================
+
+/**
+ * Returns the name of the lock that a tab holds while it uploads a file.
+ *
+ * @since 1.3.0
+ *
+ * @param {string} uploadUrl The TUS upload URL.
+ * @return {string} Lock name.
+ */
+function getLockName( uploadUrl ) {
+	return `uploads-unleashed:${ uploadUrl }`;
+}
+
+/**
+ * Marks an upload as running, for other tabs, until it settles.
+ *
+ * The browser releases the lock when the tab closes or crashes. Browsers
+ * only offer locks on HTTPS and localhost.
+ *
+ * @since 1.3.0
+ *
+ * @param {string}          uploadUrl The TUS upload URL.
+ * @param {Promise<Object>} settled   Settles with the upload.
+ */
+function markAsRunning( uploadUrl, settled ) {
+	window.navigator.locks?.request(
+		getLockName( uploadUrl ),
+		// A retry finds the lock already held by the first attempt.
+		{ ifAvailable: true },
+		( lock ) => lock && settled.catch( () => {} )
+	);
+}
+
+// ============================================================================
 // Internal Functions
 // ============================================================================
 
@@ -769,6 +805,7 @@ const UPLOAD_PARAMS = [
  * @param {(percent: number, bytesUploaded: number, bytesTotal: number) => void} [callbacks.onProgress] Progress callback.
  * @param {(attachment: Object|null) => void}                                    callbacks.onSuccess    Success callback.
  * @param {(error: Error) => void}                                               callbacks.onError      Error callback.
+ * @param {(uploadUrl: string) => void}                                          callbacks.onUrl        Called once the upload URL is known, and again on every retry.
  * @param {Object}                                                               [callbacks.params]     Params of POST /wp/v2/media to carry in Upload-Metadata.
  * @return {tus.Upload} TUS upload instance.
  */
@@ -825,6 +862,7 @@ function createTusUpload( file, callbacks ) {
 				);
 			}
 		},
+		onUploadUrlAvailable: () => callbacks.onUrl( tusUpload.url ),
 		onProgress: ( bytesUploaded, bytesTotal ) => {
 			if ( tusUpload.url ) {
 				saveUploadProgress( tusUpload.url, bytesUploaded );
@@ -1164,7 +1202,7 @@ export async function upload( file, options = {} ) {
  * @return {Promise<Object>} Resolves with WordPress attachment data.
  */
 function startUpload( file, options ) {
-	return new Promise( ( resolve, reject ) => {
+	const result = new Promise( ( resolve, reject ) => {
 		// Handle already-aborted signal before creating upload
 		if ( options.signal?.aborted ) {
 			reject( new Error( __( 'Upload aborted', 'uploads-unleashed' ) ) );
@@ -1176,6 +1214,7 @@ function startUpload( file, options ) {
 		const tusUpload = createTusUpload( file, {
 			params: options.params,
 			onProgress: options.onProgress,
+			onUrl: ( uploadUrl ) => markAsRunning( uploadUrl, result ),
 			onSuccess: ( attachment ) => {
 				if ( settled ) {
 					return;
@@ -1224,6 +1263,8 @@ function startUpload( file, options ) {
 			tusUpload.start();
 		} );
 	} );
+
+	return result;
 }
 
 /**
@@ -1240,7 +1281,8 @@ export function abort( tusUpload ) {
  * Get all pending (resumable) uploads from localStorage.
  *
  * Returns uploads of the current user and site that match the current TUS
- * endpoint and haven't expired. Use this to display a "Resume upload" UI to users.
+ * endpoint and haven't expired, including ones that are still running. Use
+ * getInterruptedUploads() to display a "Resume upload" UI to users.
  *
  * @return {Array<Object>} Array of pending upload objects with key, uploadUrl, filename, size, lastModified, bytesUploaded.
  */
@@ -1303,6 +1345,25 @@ export function getPendingUploads() {
 	}
 
 	return pending;
+}
+
+/**
+ * Get the pending uploads that no tab is working on.
+ *
+ * Without the Web Locks API, on sites without HTTPS, running uploads in other
+ * tabs can't be told apart and are included.
+ *
+ * @since 1.3.0
+ *
+ * @return {Promise<Array<Object>>} Pending uploads, see getPendingUploads().
+ */
+export async function getInterruptedUploads() {
+	const locks = await window.navigator.locks?.query();
+	const running = ( locks?.held ?? [] ).map( ( { name } ) => name );
+
+	return getPendingUploads().filter(
+		( { uploadUrl } ) => ! running.includes( getLockName( uploadUrl ) )
+	);
 }
 
 /**

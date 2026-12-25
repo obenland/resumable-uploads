@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // Mock tus-client module
 vi.mock( '../../src/tus-client', () => ( {
 	upload: vi.fn(),
-	getPendingUploads: vi.fn( () => [] ),
+	getInterruptedUploads: vi.fn( async () => [] ),
 } ) );
 
 vi.mock( '@wordpress/data', () => ( {
@@ -49,7 +49,7 @@ describe( 'pending uploads notice', () => {
 			createInfoNotice: mockCreateInfoNotice,
 		} );
 
-		tusClient.getPendingUploads.mockReturnValue( [
+		tusClient.getInterruptedUploads.mockResolvedValue( [
 			{ key: 'k1', filename: 'test.txt', size: 1024 },
 		] );
 
@@ -75,7 +75,7 @@ describe( 'pending uploads notice', () => {
 			createInfoNotice: mockCreateInfoNotice,
 		} );
 
-		tusClient.getPendingUploads.mockReturnValue( [] );
+		tusClient.getInterruptedUploads.mockResolvedValue( [] );
 
 		await import( '../../src/block-editor' );
 
@@ -115,7 +115,7 @@ describe( 'resuming in the editor', () => {
 			createErrorNotice: vi.fn(),
 		};
 		data.dispatch.mockReturnValue( notices );
-		tusClient.getPendingUploads.mockReturnValue( [ pending ] );
+		tusClient.getInterruptedUploads.mockResolvedValue( [ pending ] );
 		tusClient.upload.mockReset();
 		mockUpload( tusClient.upload );
 
