@@ -30,16 +30,48 @@ class Uploads_Unleashed_TUS_Attachments_Controller extends WP_REST_Attachments_C
 	private array $file;
 
 	/**
+	 * The file's name on the user's device.
+	 *
+	 * @since 1.3.0
+	 * @var string
+	 */
+	private string $name;
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 1.2.0
+	 * @since 1.3.0 Added `$name`.
 	 *
-	 * @param array $file The moved upload, as returned by wp_handle_upload().
+	 * @param array  $file The moved upload, as returned by wp_handle_upload().
+	 * @param string $name The file's name on the user's device.
 	 */
-	public function __construct( array $file ) {
+	public function __construct( array $file, string $name ) {
 		parent::__construct( 'attachment' );
 
 		$this->file = $file;
+		$this->name = $name;
+	}
+
+	/**
+	 * Uses the original filename as the default title, as media_handle_upload() does.
+	 *
+	 * Core calls this after it has applied an image's EXIF/IPTC title. Its own
+	 * default is the name of the stored file before WordPress 6.6.
+	 *
+	 * @since 1.3.0
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return stdClass|WP_Error Post object, or the error of a filter.
+	 */
+	protected function prepare_item_for_database( $request ) {
+		$attachment = parent::prepare_item_for_database( $request );
+
+		if ( ! is_wp_error( $attachment ) && empty( $attachment->post_title ) ) {
+			$attachment->post_title = preg_replace( '/\.[^.]+$/', '', $this->name );
+		}
+
+		return $attachment;
 	}
 
 	/**

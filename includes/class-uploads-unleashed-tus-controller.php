@@ -1051,7 +1051,7 @@ class Uploads_Unleashed_TUS_Controller extends WP_REST_Controller {
 	 * @param array  $upload_result The upload result from sideload_to_uploads().
 	 * @param string $upload_id     Optional. The upload ID. Default empty.
 	 * @param array  $params        Optional. Params of POST /wp/v2/media from Upload-Metadata. Default empty.
-	 * @param string $name          Optional. The file's name on the user's device, which core turns into the default title. Default empty.
+	 * @param string $name          Optional. The file's name on the user's device, for the default title. Default empty.
 	 * @return int|WP_Error Attachment ID on success, WP_Error on failure.
 	 */
 	protected function create_attachment( array $upload_result, string $upload_id = '', array $params = array(), string $name = '' ) {
@@ -1059,7 +1059,6 @@ class Uploads_Unleashed_TUS_Controller extends WP_REST_Controller {
 		foreach ( $params as $key => $value ) {
 			$request->set_param( $key, $value );
 		}
-		$request->set_file_params( array( 'file' => array( 'name' => $name ) ) );
 
 		$record_attachment = static function ( WP_Post $attachment, WP_REST_Request $insert_request ) use ( $request, $upload_id ): void {
 			if ( $insert_request === $request ) {
@@ -1068,7 +1067,7 @@ class Uploads_Unleashed_TUS_Controller extends WP_REST_Controller {
 		};
 		add_action( 'rest_insert_attachment', $record_attachment, PHP_INT_MIN, 2 );
 
-		$response = ( new Uploads_Unleashed_TUS_Attachments_Controller( $upload_result ) )->create_item( $request );
+		$response = ( new Uploads_Unleashed_TUS_Attachments_Controller( $upload_result, $name ) )->create_item( $request );
 
 		remove_action( 'rest_insert_attachment', $record_attachment, PHP_INT_MIN );
 
