@@ -22,7 +22,8 @@ vi.mock( '@wordpress/a11y', () => ( {
 	speak: vi.fn(),
 } ) );
 
-vi.mock( '../../src/tus-client', () => ( {
+vi.mock( '../../src/tus-client', async ( importOriginal ) => ( {
+	...( await importOriginal() ),
 	getInterruptedUploads: vi.fn( async () => [] ),
 	discardPendingUpload: vi.fn(),
 } ) );

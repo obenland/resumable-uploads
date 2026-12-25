@@ -239,17 +239,20 @@ export async function waitForMediaNewUpload(
 }
 
 /**
- * Uploads a file on Media → Add New and drops the connection for good after
- * the first chunk arrived.
+ * Uploads a file and drops the connection for good after the first chunk
+ * arrived.
  *
- * Leaves the page on Media → Add New, reloaded, with the connection back.
+ * Leaves the page on the screen of the uploader, reloaded, with the connection
+ * back.
  *
- * @param page     Playwright `page` fixture, logged in.
- * @param filePath Path of a file larger than one chunk.
+ * @param page         Playwright `page` fixture, logged in.
+ * @param filePath     Path of a file larger than one chunk.
+ * @param openUploader Opens the uploader. Default: Media → Add New.
  */
 export async function interruptUpload(
 	page: Page,
-	filePath: string
+	filePath: string,
+	openUploader: ( page: Page ) => Promise< Locator > = gotoMediaNew
 ): Promise< void > {
 	let patchAttempts = 0;
 	await page.route( TUS_UPLOAD_URL, async ( route ) => {
@@ -260,7 +263,7 @@ export async function interruptUpload(
 		await route.fallback();
 	} );
 
-	await ( await gotoMediaNew( page ) ).setInputFiles( filePath );
+	await ( await openUploader( page ) ).setInputFiles( filePath );
 
 	// The second attempt only starts once the server acknowledged the first chunk.
 	await expect.poll( () => patchAttempts ).toBeGreaterThan( 1 );

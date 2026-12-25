@@ -8,6 +8,7 @@ import {
 	getAttachmentFileSize,
 	gotoMediaNew,
 	interruptUpload,
+	pluploadInput,
 	recordTusRequests,
 	test,
 	uniqueFilename,
@@ -106,6 +107,60 @@ test.describe( 'Interrupted uploads', () => {
 			String( TUS_CHUNK_SIZE )
 		);
 		expect( await countStoredUploads( page ) ).toBe( 0 );
+	} );
+
+	test( 'of the same file are resumed one by one, as chosen', async ( {
+		page,
+	}, testInfo ) => {
+		const filename = uniqueFilename( 'twice', 'txt' );
+		const filePath = await createTextFile( testInfo, filename, size );
+		await useFileInput( page );
+		await interruptUpload( page, filePath );
+
+		// Like WooCommerce for downloadable files. Uploads with other params don't continue the first one.
+		await interruptUpload( page, filePath, async () => {
+			await page.goto( '/wp-admin/upload.php?mode=grid' );
+			await expect( pluploadInput( page ) ).toBeAttached();
+			await page.evaluate( () =>
+				( window as any ).wp.media.frame.uploader.uploader.param(
+					'type',
+					'downloadable_product'
+				)
+			);
+			return pluploadInput( page );
+		} );
+
+		await gotoMediaNew( page );
+		const uploadUrls = await page.evaluate( () =>
+			( window as any ).uploadsUnleashed.tusClient
+				.getPendingUploads()
+				.map( ( { uploadUrl }: { uploadUrl: string } ) => uploadUrl )
+		);
+		const resume = page.getByRole( 'button', {
+			name: `Resume upload of ${ filename }`,
+		} );
+		await expect( resume ).toHaveCount( 2 );
+
+		const requests = recordTusRequests( page );
+		const resumeLast = async () => {
+			const fileChooser = page.waitForEvent( 'filechooser' );
+			await resume.last().click();
+			await ( await fileChooser ).setFiles( filePath );
+		};
+		const resumedUrls = () => [
+			...new Set( requests.patches.map( ( request ) => request.url() ) ),
+		];
+
+		await resumeLast();
+		await expect.poll( resumedUrls ).toEqual( [ uploadUrls[ 1 ] ] );
+		await expect( resume ).toHaveCount( 1 );
+
+		await resumeLast();
+		await expect
+			.poll( resumedUrls )
+			.toEqual( [ uploadUrls[ 1 ], uploadUrls[ 0 ] ] );
+		await expect.poll( () => countStoredUploads( page ) ).toBe( 0 );
+		expect( requests.creations ).toHaveLength( 0 );
 	} );
 
 	test( 'do not resume with a different file', async ( {

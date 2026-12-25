@@ -1296,6 +1296,28 @@ export async function upload( file, options = {} ) {
 }
 
 /**
+ * URLs of the interrupted uploads the user chose to resume.
+ *
+ * @since 1.4.0
+ *
+ * @type {Set<string>}
+ */
+const chosenUploads = new Set();
+
+/**
+ * Makes the next `resumeAny` upload of the same file continue this interrupted upload.
+ *
+ * The same file can have several, which differ in their params.
+ *
+ * @since 1.4.0
+ *
+ * @param {string} uploadUrl The TUS upload URL.
+ */
+export function chooseUploadToResume( uploadUrl ) {
+	chosenUploads.add( uploadUrl );
+}
+
+/**
  * Uploads a file once it has an upload slot.
  *
  * @param {File}   file    The file to upload.
@@ -1352,11 +1374,16 @@ function startUpload( file, options ) {
 			 * the file is stored and who gets to see it.
 			 */
 			const requestParams = getRequestParams( options.params );
-			const previousUpload = previousUploads.find(
-				( { metadata } ) =>
-					options.resumeAny ||
-					requestParams === ( metadata?.request_params ?? '' )
-			);
+			const previousUpload =
+				( options.resumeAny &&
+					previousUploads.find( ( { uploadUrl } ) =>
+						chosenUploads.delete( uploadUrl )
+					) ) ||
+				previousUploads.find(
+					( { metadata } ) =>
+						options.resumeAny ||
+						requestParams === ( metadata?.request_params ?? '' )
+				);
 			if ( previousUpload ) {
 				if ( options.resumeAny ) {
 					const { metadata } = tusUpload.options;
