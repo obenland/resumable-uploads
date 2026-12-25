@@ -14,7 +14,7 @@ Upload large files past PHP and host limits in chunks. Resume after a dropped co
 
 "This file exceeds the maximum upload size for this site." "The uploaded file exceeds the upload_max_filesize directive in php.ini." "413 Request Entity Too Large." If you've tried to upload a video, a podcast episode or a large PDF to WordPress, you've probably seen one of these. Or you watched an upload crawl to 90%, lost your connection, and had to start over.
 
-Uploads Unleashed sends each file in small chunks, using the open [TUS](https://tus.io/) resumable upload protocol. Every chunk is far below your server's limit, and the server puts the file back together when the last one arrives.
+Uploads Unleashed sends large files in small chunks, using the open [TUS](https://tus.io/) resumable upload protocol. Every chunk is far below your server’s limit, and the server puts the file back together when the last one arrives.
 
 * **Get past upload size limits.** Upload files larger than PHP's `upload_max_filesize` and `post_max_size`, without editing `php.ini` or asking your host. On a single site, the maximum upload size WordPress shows becomes the free disk space in your uploads folder.
 * **Don't start over.** If a chunk fails, for example because of a network hiccup or a server timeout, it's retried a few times on its own. If that isn't enough, you go offline, or you reload or close the tab, select the same file again within 24 hours and the upload continues from the last chunk the server received.
