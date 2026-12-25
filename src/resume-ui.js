@@ -69,11 +69,11 @@ function formatFileSize( bytes ) {
  * @param {string}                    pendingUpload.filename     Original filename.
  * @param {number}                    pendingUpload.size         File size in bytes.
  * @param {number}                    pendingUpload.lastModified Last modified time of the original file.
- * @param {Object}                    options                    Optional settings.
+ * @param {Object}                    options                    Settings.
  * @param {(message: string) => void} options.onMismatch         Callback when selected file doesn't match.
  * @return {Promise<boolean>} True if upload was resumed, false if canceled.
  */
-async function resumeUpload( pendingUpload, options = {} ) {
+async function resumeUpload( pendingUpload, options ) {
 	let file = null;
 
 	// Extract file extension for filtering (more reliable than MIME type)
@@ -126,36 +126,32 @@ async function resumeUpload( pendingUpload, options = {} ) {
 		file.name !== pendingUpload.filename ||
 		file.size !== pendingUpload.size
 	) {
-		if ( options.onMismatch ) {
-			options.onMismatch(
-				sprintf(
-					/* translators: 1: filename, 2: file size */
-					__(
-						'Please select the original file: %1$s (%2$s)',
-						'uploads-unleashed'
-					),
-					pendingUpload.filename,
-					formatFileSize( pendingUpload.size )
-				)
-			);
-		}
+		options.onMismatch(
+			sprintf(
+				/* translators: 1: filename, 2: file size */
+				__(
+					'Please select the original file: %1$s (%2$s)',
+					'uploads-unleashed'
+				),
+				pendingUpload.filename,
+				formatFileSize( pendingUpload.size )
+			)
+		);
 		return false;
 	}
 
 	// The fingerprint includes the modification time, so a changed file would start over.
 	if ( file.lastModified !== pendingUpload.lastModified ) {
-		if ( options.onMismatch ) {
-			options.onMismatch(
-				sprintf(
-					/* translators: 1: filename */
-					__(
-						'%1$s changed since the upload started, so it can no longer be resumed. Discard this upload and upload the file again.',
-						'uploads-unleashed'
-					),
-					pendingUpload.filename
-				)
-			);
-		}
+		options.onMismatch(
+			sprintf(
+				/* translators: 1: filename */
+				__(
+					'%1$s changed since the upload started, so it can no longer be resumed. Discard this upload and upload the file again.',
+					'uploads-unleashed'
+				),
+				pendingUpload.filename
+			)
+		);
 		return false;
 	}
 
@@ -453,16 +449,12 @@ function renderPendingUploads( pending ) {
 					const errorEl = li.querySelector(
 						'.uploads-unleashed-error'
 					);
-					if ( errorEl ) {
-						errorEl.style.display = 'none';
-					}
+					errorEl.style.display = 'none';
 
 					const resumed = await resumeUpload( item, {
 						onMismatch: ( message ) => {
-							if ( errorEl ) {
-								errorEl.textContent = message;
-								errorEl.style.display = 'block';
-							}
+							errorEl.textContent = message;
+							errorEl.style.display = 'block';
 							speak( message, 'assertive' );
 						},
 					} );
