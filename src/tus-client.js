@@ -691,11 +691,9 @@ function getLockName( uploadUrl ) {
  * @param {Promise<Object>} settled   Settles with the upload.
  */
 function markAsRunning( uploadUrl, settled ) {
-	window.navigator.locks?.request(
-		getLockName( uploadUrl ),
-		// A retry finds the lock already held by the first attempt.
-		{ ifAvailable: true },
-		( lock ) => lock && settled.catch( () => {} )
+	// Waits if another tab works on the upload, too, to take over the mark from it.
+	window.navigator.locks?.request( getLockName( uploadUrl ), () =>
+		settled.catch( () => {} )
 	);
 }
 

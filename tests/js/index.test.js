@@ -1558,17 +1558,18 @@ describe( 'getInterruptedUploads', () => {
 		// Stands in for the lock manager, which jsdom doesn't have.
 		const held = new Map();
 		window.navigator.locks = {
-			request: async ( name, options, callback ) => {
-				const lock = held.has( name ) ? null : { name };
-				if ( lock ) {
-					held.set( name, lock );
-				}
-				await callback( lock );
-				if ( lock ) {
+			request: async ( name, callback ) => {
+				const released = held.get( name );
+				const lock = Promise.resolve( released ).then( callback );
+				held.set( name, lock );
+				await lock;
+				if ( held.get( name ) === lock ) {
 					held.delete( name );
 				}
 			},
-			query: async () => ( { held: [ ...held.values() ] } ),
+			query: async () => ( {
+				held: [ ...held.keys() ].map( ( name ) => ( { name } ) ),
+			} ),
 		};
 	} );
 
