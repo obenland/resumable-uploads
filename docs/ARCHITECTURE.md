@@ -63,6 +63,7 @@ The main TUS client wrapper built on `tus-js-client`, exposed to other scripts a
 - `getPendingUploads()` - Lists resumable uploads from localStorage
 - `getInterruptedUploads()` - Lists the resumable uploads that no tab is working on. A tab holds a [Web Lock](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API) for each of its running uploads; browsers don’t offer locks on sites without HTTPS, so there the list includes running uploads
 - `discardPendingUpload(pendingUpload)` - Deletes a pending upload on the server and locally
+- `chooseUploadToResume(uploadUrl)` - Picks the interrupted upload to continue when the same file has several
 - `lowerResumableThreshold(file)` - Makes files of this size use resumable uploads, after the host rejected one as too large
 
 **Key Features:**

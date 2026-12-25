@@ -9,7 +9,11 @@
 import { dispatch } from '@wordpress/data';
 import { store as noticesStore } from '@wordpress/notices';
 import { sprintf, _n, __ } from '@wordpress/i18n';
-import { upload, getInterruptedUploads } from '@uploads-unleashed/tus-client';
+import {
+	chooseUploadToResume,
+	getInterruptedUploads,
+	upload,
+} from '@uploads-unleashed/tus-client';
 
 /**
  * Resumes an interrupted upload with the file the user picked.
@@ -24,14 +28,14 @@ function resumeFile( file, pending ) {
 	const id = 'uploads-unleashed-resume-' + file.name;
 
 	// The upload fingerprint covers name, size and modification time.
-	const isOriginal = pending.some(
+	const original = pending.find(
 		( item ) =>
 			item.filename === file.name &&
 			item.size === file.size &&
 			item.lastModified === file.lastModified
 	);
 
-	if ( ! isOriginal ) {
+	if ( ! original ) {
 		notices.createWarningNotice(
 			sprintf(
 				/* translators: 1: picked filename, 2: comma-separated filenames of interrupted uploads */
@@ -56,6 +60,7 @@ function resumeFile( file, pending ) {
 		{ id, type: 'snackbar' }
 	);
 
+	chooseUploadToResume( original.uploadUrl );
 	upload( file, { resumeAny: true } )
 		.then( () => {
 			notices.createSuccessNotice(

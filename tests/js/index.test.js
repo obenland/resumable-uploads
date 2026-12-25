@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
 	abort,
+	chooseUploadToResume,
 	discardPendingUpload,
 	getInterruptedUploads,
 	getPendingUploads,
@@ -337,6 +338,32 @@ describe( 'upload', () => {
 			).toEqual( expected );
 		}
 	);
+
+	it( 'resumes the uploads the user chose, each once', async () => {
+		const file = new File( [ 'test' ], 'test.txt' );
+		upload( file );
+		const mockUpload = tus.Upload.mock.results[ 0 ].value;
+		const previousUploads = [
+			{ uploadUrl: '/a' },
+			{ uploadUrl: '/b' },
+			{ uploadUrl: '/c' },
+		];
+		mockUpload.findPreviousUploads
+			.mockResolvedValueOnce( previousUploads )
+			.mockResolvedValueOnce( previousUploads );
+
+		chooseUploadToResume( '/b' );
+		chooseUploadToResume( '/c' );
+		upload( file, { resumeAny: true } );
+		upload( file, { resumeAny: true } );
+		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+		expect(
+			mockUpload.resumeFromPreviousUpload.mock.calls.map(
+				( [ { uploadUrl } ] ) => uploadUrl
+			)
+		).toEqual( [ '/b', '/c' ] );
+	} );
 
 	it.each( [
 		[

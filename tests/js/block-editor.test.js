@@ -5,7 +5,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // Mock tus-client module
-vi.mock( '../../src/tus-client', () => ( {
+vi.mock( '../../src/tus-client', async ( importOriginal ) => ( {
+	...( await importOriginal() ),
 	upload: vi.fn(),
 	getInterruptedUploads: vi.fn( async () => [] ),
 } ) );

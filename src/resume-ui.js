@@ -10,6 +10,7 @@
 import { sprintf, __ } from '@wordpress/i18n';
 import { speak } from '@wordpress/a11y';
 import {
+	chooseUploadToResume,
 	getInterruptedUploads,
 	discardPendingUpload,
 } from '@uploads-unleashed/tus-client';
@@ -31,6 +32,13 @@ const PROGRESS_INTERVAL_MS = 5000;
  * @type {Map<string, {step: number, announcedAt: number}>}
  */
 const resumedUploads = new Map();
+
+/**
+ * Files picked with a Resume button, which removes its own list item.
+ *
+ * @since 1.4.0
+ */
+const pickedFiles = new WeakSet();
 
 /**
  * Counter for unique discard confirmation IDs.
@@ -66,6 +74,7 @@ function formatFileSize( bytes ) {
  * Uses File System Access API if available, falls back to file input.
  *
  * @param {Object}                    pendingUpload              Pending upload metadata.
+ * @param {string}                    pendingUpload.uploadUrl    TUS upload URL.
  * @param {string}                    pendingUpload.filename     Original filename.
  * @param {number}                    pendingUpload.size         File size in bytes.
  * @param {number}                    pendingUpload.lastModified Last modified time of the original file.
@@ -155,13 +164,14 @@ async function resumeUpload( pendingUpload, options ) {
 		return false;
 	}
 
-	// Trigger upload - tus-js-client will auto-detect and resume via fingerprint
 	// Find the plupload file input and dispatch the file to it
 	const uploader = document.querySelector( '.moxie-shim input[type="file"]' );
 	if ( uploader ) {
 		const dataTransfer = new DataTransfer();
 		dataTransfer.items.add( file );
 		uploader.files = dataTransfer.files;
+		pickedFiles.add( uploader.files[ 0 ] );
+		chooseUploadToResume( pendingUpload.uploadUrl );
 		uploader.dispatchEvent( new Event( 'change', { bubbles: true } ) );
 		return true;
 	}
@@ -574,7 +584,10 @@ function hookPlupload() {
 		( ...args ) => {
 			const files = args[ 1 ];
 			files.forEach( ( file ) => {
-				if ( removePendingEntry( file.name, file.size ) ) {
+				if (
+					! pickedFiles.has( file.getNative?.() ) &&
+					removePendingEntry( file.name, file.size )
+				) {
 					trackResumedUpload( file.name, file.size );
 				}
 			} );
