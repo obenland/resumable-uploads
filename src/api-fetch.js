@@ -126,6 +126,21 @@ async function standardUpload( options, next, file ) {
 			return TOO_LARGE;
 		}
 
+		// Core reports failed image processing this way only when it parses the response itself.
+		if (
+			false !== options.parse &&
+			error?.status >= 500 &&
+			error.headers.has( 'X-WP-Upload-Attachment-ID' )
+		) {
+			throw {
+				code: 'post_process',
+				message: __(
+					'Media upload failed. If this is a photo or a large image, please scale it down and try again.',
+					'uploads-unleashed'
+				),
+			};
+		}
+
 		throw await parse( error );
 	}
 

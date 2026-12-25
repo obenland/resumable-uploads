@@ -701,6 +701,19 @@ describe( 'tusMiddleware', () => {
 			expect( next ).toHaveBeenCalledTimes( 1 );
 		} );
 
+		it( 'asks for a smaller image when the server could not process it', async () => {
+			next.mockRejectedValue(
+				new Response( '<html>', {
+					status: 500,
+					headers: { 'X-WP-Upload-Attachment-ID': '9' },
+				} )
+			);
+
+			await expect(
+				tusMiddleware( options, next )
+			).rejects.toMatchObject( { code: 'post_process' } );
+		} );
+
 		it( 'throws the parsed error for other rejections', async () => {
 			const error = { code: 'rest_error', message: 'Not allowed.' };
 			next.mockRejectedValue(
