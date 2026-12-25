@@ -56,8 +56,7 @@ class Uploads_Unleashed_TUS_Attachments_Controller extends WP_REST_Attachments_C
 	/**
 	 * Uses the original filename as the default title, as media_handle_upload() does.
 	 *
-	 * Core calls this after it has applied an image's EXIF/IPTC title. Its own
-	 * default is the name of the stored file before WordPress 6.6.
+	 * Core calls this after it has applied an image's EXIF/IPTC title.
 	 *
 	 * @since 1.3.0
 	 *
