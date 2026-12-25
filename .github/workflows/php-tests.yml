@@ -14,6 +14,7 @@ jobs:
         # The plain PHP legs keep their `test (<php>)` names, which are required checks.
         name: test (${{ matrix.php }}${{ matrix.label && format(', {0}', matrix.label) || '' }})
         runs-on: ubuntu-latest
+        timeout-minutes: 20
         # Only the nightly leg may fail: it flags upcoming core changes without blocking PRs.
         continue-on-error: ${{ matrix.wp == 'nightly' }}
         strategy:
