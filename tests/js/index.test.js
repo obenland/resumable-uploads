@@ -1593,6 +1593,17 @@ describe( 'getInterruptedUploads', () => {
 		tusUpload.url = null;
 	} );
 
+	it( 'leaves out a resumed upload before the server answers', async () => {
+		upload( new File( [ 'test' ], 'test.txt' ) ).catch( () => {} );
+		// Like resumeFromPreviousUpload(), before any request.
+		const tusUpload = tus.Upload.mock.results[ 0 ].value;
+		tusUpload.url = uploadUrl;
+		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+		expect( await getInterruptedUploads() ).toEqual( [] );
+		tusUpload.url = null;
+	} );
+
 	it( 'lists every pending upload without the Web Locks API', async () => {
 		delete window.navigator.locks;
 

@@ -1260,6 +1260,10 @@ function startUpload( file, options ) {
 			if ( previousUploads.length > 0 ) {
 				tusUpload.resumeFromPreviousUpload( previousUploads[ 0 ] );
 			}
+			// tus only reports the URL once the server has answered, which can take a few retries.
+			if ( tusUpload.url ) {
+				markAsRunning( tusUpload.url, result );
+			}
 			tusUpload.start();
 		} );
 	} );
