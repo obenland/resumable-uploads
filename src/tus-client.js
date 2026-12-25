@@ -1328,6 +1328,13 @@ export async function discardPendingUpload( pendingUpload ) {
 }
 
 /**
+ * Files that go out in a single request because of their size.
+ *
+ * @since 1.3.0
+ */
+const smallFiles = new WeakSet();
+
+/**
  * Lowers the threshold for resumable uploads below the size of a file.
  *
  * For a file that went out in a single request because of its size, and that
@@ -1339,11 +1346,15 @@ export async function discardPendingUpload( pendingUpload ) {
  * @return {boolean} Whether the file now qualifies for a resumable upload.
  */
 export function lowerResumableThreshold( file ) {
-	if ( file.size > getResumableThreshold() ) {
+	// Not the current threshold: another file may have lowered it while this one was on its way.
+	if ( ! smallFiles.delete( file ) ) {
 		return false;
 	}
 
-	rememberLimit( 'resumableThreshold', file.size - 1 );
+	rememberLimit(
+		'resumableThreshold',
+		Math.min( getResumableThreshold(), file.size - 1 )
+	);
 
 	return true;
 }
@@ -1352,8 +1363,15 @@ export function lowerResumableThreshold( file ) {
 addFilter(
 	'uploadsUnleashed.shouldUseTus',
 	'uploads-unleashed/file-size',
-	( shouldUseTus, file ) =>
-		shouldUseTus && file.size > getResumableThreshold()
+	( shouldUseTus, file ) => {
+		if ( ! shouldUseTus || file.size > getResumableThreshold() ) {
+			return shouldUseTus;
+		}
+
+		smallFiles.add( file );
+
+		return false;
+	}
 );
 
 // ============================================================================

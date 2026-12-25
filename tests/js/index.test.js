@@ -2161,8 +2161,8 @@ describe( 'ExpiringUrlStorage', () => {
 
 describe( 'resumable threshold', () => {
 	const file = new File( [ 'x'.repeat( 1000 ) ], 'test.txt' );
-	const shouldUseTus = () =>
-		applyFilters( 'uploadsUnleashed.shouldUseTus', true, file );
+	const shouldUseTus = ( candidate = file ) =>
+		applyFilters( 'uploadsUnleashed.shouldUseTus', true, candidate );
 
 	it( 'takes over files above the threshold only', () => {
 		window.uploadsUnleashed.resumableThreshold = '1000';
@@ -2172,11 +2172,17 @@ describe( 'resumable threshold', () => {
 		expect( shouldUseTus() ).toBe( true );
 	} );
 
-	it( 'takes over a file once the host rejected it as too large', () => {
+	it( 'takes over files once the host rejected them as too large', () => {
+		const larger = new File( [ 'x'.repeat( 2000 ) ], 'larger.txt' );
 		window.uploadsUnleashed.resumableThreshold = '5000';
+		expect( shouldUseTus() ).toBe( false );
+		expect( shouldUseTus( larger ) ).toBe( false );
 
+		// Both were on their way when the first one was rejected.
 		expect( lowerResumableThreshold( file ) ).toBe( true );
+		expect( lowerResumableThreshold( larger ) ).toBe( true );
 		expect( shouldUseTus() ).toBe( true );
+		expect( shouldUseTus( larger ) ).toBe( true );
 
 		// A second rejection must not start another attempt.
 		expect( lowerResumableThreshold( file ) ).toBe( false );

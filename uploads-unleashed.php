@@ -166,12 +166,22 @@ add_action( 'init', 'uploads_unleashed_register_scripts' );
  * @return int Size in bytes. Larger files use resumable uploads.
  */
 function uploads_unleashed_get_resumable_threshold(): int {
+	$php_limits = array_filter(
+		array(
+			wp_convert_hr_to_bytes( ini_get( 'upload_max_filesize' ) ),
+			// Leaves room for the other fields of the upload form.
+			wp_convert_hr_to_bytes( ini_get( 'post_max_size' ) ) - 64 * KB_IN_BYTES,
+		),
+		// PHP takes 0 as unlimited.
+		static function ( int $limit ): bool {
+			return $limit > 0;
+		}
+	);
+
 	$threshold = min(
 		5 * MB_IN_BYTES, // DEFAULT_CHUNK_SIZE in src/tus-client.js.
 		Uploads_Unleashed_TUS_Controller::get_max_chunk_size( new WP_REST_Request( 'PATCH', '/wp/v2/media' ) ),
-		wp_convert_hr_to_bytes( ini_get( 'upload_max_filesize' ) ),
-		// Leaves room for the other fields of the upload form.
-		wp_convert_hr_to_bytes( ini_get( 'post_max_size' ) ) - 64 * KB_IN_BYTES
+		...$php_limits
 	);
 
 	/**
