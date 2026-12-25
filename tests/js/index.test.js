@@ -291,26 +291,34 @@ describe( 'upload', () => {
 		);
 	} );
 
-	it( 'does not resume an upload that started without the params of the uploader', async () => {
-		const file = new File( [ 'test' ], 'test.txt' );
-		const withParams = {
-			uploadUrl: '/protected',
-			metadata: { request_params: 'type=downloadable_product' },
-		};
-		upload( file );
-		const mockUpload = tus.Upload.mock.results[ 0 ].value;
-		mockUpload.findPreviousUploads.mockResolvedValueOnce( [
-			{ uploadUrl: '/public', metadata: {} },
-			withParams,
-		] );
+	it.each( [
+		[ 'uploader with params', { params: { type: 'product' } }, [ '/b' ] ],
+		[ 'uploader without params', { params: { post: 1 } }, [] ],
+		[ 'user', { params: { post: 1 }, resumeAny: true }, [ '/a' ] ],
+	] )(
+		'resumes only a matching upload for the %s',
+		async ( _, options, expected ) => {
+			const file = new File( [ 'test' ], 'test.txt' );
+			upload( file );
+			const mockUpload = tus.Upload.mock.results[ 0 ].value;
+			mockUpload.findPreviousUploads.mockResolvedValueOnce( [
+				{ uploadUrl: '/a', metadata: { request_params: 'type=other' } },
+				{
+					uploadUrl: '/b',
+					metadata: { request_params: 'type=product' },
+				},
+			] );
 
-		upload( file, { params: { type: 'downloadable_product' } } );
-		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+			upload( file, options );
+			await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
 
-		expect( mockUpload.resumeFromPreviousUpload.mock.calls ).toEqual( [
-			[ withParams ],
-		] );
-	} );
+			expect(
+				mockUpload.resumeFromPreviousUpload.mock.calls.map(
+					( [ { uploadUrl } ] ) => uploadUrl
+				)
+			).toEqual( expected );
+		}
+	);
 
 	it( 'resolves with attachment data on success', async () => {
 		const file = new File( [ 'test' ], 'test.txt' );

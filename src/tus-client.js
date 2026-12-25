@@ -1195,6 +1195,7 @@ function withUploadSlot( task, signal ) {
  * @param {(percent: number, bytesUploaded: number, bytesTotal: number) => void} [options.onProgress] Progress callback.
  * @param {AbortSignal}                                                          [options.signal]     AbortSignal for cancellation.
  * @param {Object}                                                               [options.params]     Params of POST /wp/v2/media for the attachment: post, title, caption, description, alt_text, generate_sub_sizes, convert_format. Any others are in `$_POST` while the attachment is created.
+ * @param {boolean}                                                              [options.resumeAny]  Whether to continue an interrupted upload of the file whatever params it started with. Default false: only one with the same params.
  * @return {Promise<Object>} Resolves with WordPress attachment data.
  *
  * @example
@@ -1278,14 +1279,14 @@ function startUpload( file, options ) {
 		// Check for previous uploads to resume
 		tusUpload.findPreviousUploads().then( ( previousUploads ) => {
 			/*
-			 * The server keeps the params an upload started with, and they can decide who
-			 * gets to see the file. Only an upload without any, such as one resumed on
-			 * media-new.php, continues whatever is there.
+			 * The server keeps the params an upload started with, and they can decide where
+			 * the file is stored and who gets to see it.
 			 */
-			const wanted = getRequestParams( options.params );
+			const requestParams = getRequestParams( options.params );
 			const previousUpload = previousUploads.find(
 				( { metadata } ) =>
-					! wanted || wanted === metadata?.request_params
+					options.resumeAny ||
+					requestParams === ( metadata?.request_params ?? '' )
 			);
 			if ( previousUpload ) {
 				tusUpload.resumeFromPreviousUpload( previousUpload );

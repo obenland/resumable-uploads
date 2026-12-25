@@ -141,6 +141,8 @@ function handleBeforeUpload( uploader, file ) {
 			...uploader.settings?.multipart_params,
 			post: uploader.settings?.multipart_params?.post_id,
 		},
+		// media-new.php lists the interrupted uploads of all uploaders.
+		resumeAny: uploader === window.uploader,
 		onProgress: ( percent, bytesUploaded ) => {
 			file.loaded = bytesUploaded;
 			file.percent = percent;

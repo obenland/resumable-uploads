@@ -162,7 +162,9 @@ describe( 'resuming in the editor', () => {
 		);
 		await flush();
 
-		expect( tusClient.upload ).toHaveBeenCalledWith( file );
+		expect( tusClient.upload ).toHaveBeenCalledWith( file, {
+			resumeAny: true,
+		} );
 		expect( notices.createSuccessNotice ).toHaveBeenCalledWith(
 			expect.stringContaining( 'video.mp4' ),
 			expect.objectContaining( { type: 'snackbar' } )
