@@ -1,6 +1,6 @@
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { loginAsAdmin } from './utils';
+import { loginAsAdmin, test } from './utils';
 
 /**
  * Keyboard and focus coverage for the interrupted uploads list on

@@ -1,6 +1,6 @@
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Locator, Page, Request, Route } from '@playwright/test';
-import { TUS_CHUNK_SIZE, loginAsAdmin } from './utils';
+import { TUS_CHUNK_SIZE, loginAsAdmin, test } from './utils';
 
 /**
  * End-to-end coverage for the block editor's fallback to a standard upload.
@@ -149,5 +149,8 @@ test.describe( 'Block editor fallback', () => {
 			notices( page ).filter( { hasText: 'Using standard upload.' } )
 		).toBeVisible( { timeout: 15000 } );
 		await expect.poll( () => standardUploads.length ).toBe( 1 );
+
+		// Finished, so its attachment can be deleted.
+		await standardUploads[ 0 ].response();
 	} );
 } );

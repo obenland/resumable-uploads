@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
 	TUS_CHUNK_SIZE,
 	TUS_UPLOAD_URL,
@@ -8,9 +8,12 @@ import {
 	getAttachment,
 	getAttachmentFileSize,
 	gotoMediaNew,
+	interruptUpload,
 	loginAsAdmin,
 	recordTusRequests,
+	test,
 	uniqueFilename,
+	useFileInput,
 	waitForMediaNewUpload,
 } from './utils';
 
@@ -141,35 +144,8 @@ test.describe( 'TUS uploads on Media → Add New', () => {
 		const filename = uniqueFilename( 'tus-resume', 'txt' );
 		const filePath = await createTextFile( testInfo, filename, size );
 
-		/*
-		 * Chrome's native file picker can't be driven by Playwright, so make
-		 * the resume UI fall back to its file input, as in other browsers.
-		 */
-		await page.addInitScript( () => {
-			delete ( Window.prototype as unknown as Record< string, unknown > )
-				.showOpenFilePicker;
-			delete ( window as unknown as Record< string, unknown > )
-				.showOpenFilePicker;
-		} );
-
-		// Let the first chunk through, then drop the connection.
-		let patchAttempts = 0;
-		await page.route( TUS_UPLOAD_URL, async ( route ) => {
-			if ( 'PATCH' === route.request().method() && ++patchAttempts > 1 ) {
-				await route.abort( 'internetdisconnected' );
-				return;
-			}
-			await route.fallback();
-		} );
-
-		const input = await gotoMediaNew( page );
-		await input.setInputFiles( filePath );
-
-		// The second attempt only starts once the server acknowledged the first chunk.
-		await expect.poll( () => patchAttempts ).toBeGreaterThan( 1 );
-
-		await page.reload();
-		await page.unrouteAll( { behavior: 'ignoreErrors' } );
+		await useFileInput( page );
+		await interruptUpload( page, filePath );
 
 		const pendingItem = page
 			.locator( '#uploads-unleashed-pending li' )
