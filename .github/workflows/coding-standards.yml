@@ -13,6 +13,7 @@ jobs:
     phpcs:
         name: PHP Coding Standards
         runs-on: ubuntu-latest
+        timeout-minutes: 15
 
         steps:
             - name: Checkout
@@ -47,6 +48,7 @@ jobs:
     eslint:
         name: JavaScript Coding Standards
         runs-on: ubuntu-latest
+        timeout-minutes: 15
 
         steps:
             - name: Checkout
