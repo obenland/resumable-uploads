@@ -8,7 +8,7 @@
 
 import { applyFilters } from '@wordpress/hooks';
 import { __ } from '@wordpress/i18n';
-import { upload } from '@uploads-unleashed/tus-client';
+import { upload, lowerResumableThreshold } from '@uploads-unleashed/tus-client';
 
 /**
  * Plupload file status constants.
@@ -117,8 +117,9 @@ function handleBeforeUpload( uploader, file ) {
 	 * its default chunked upload behavior.
 	 *
 	 * @since 1.0.0
+	 * @since 1.3.0 False for files up to the `uploads_unleashed_resumable_threshold`.
 	 *
-	 * @param {boolean} shouldUseTus Whether to use TUS. Default true.
+	 * @param {boolean} shouldUseTus Whether to use TUS. Default true, or false for small files.
 	 * @param {File}    file         The native File object being uploaded.
 	 */
 	const shouldUseTus = applyFilters(
@@ -202,6 +203,35 @@ function handleBeforeUpload( uploader, file ) {
 }
 
 /**
+ * Sends a file in chunks after the host rejected it as too large in one request.
+ *
+ * A web server or proxy may accept less than PHP does, for example nginx
+ * with its default limit of 1 MB.
+ *
+ * @since 1.3.0
+ *
+ * @param {Object} up    Plupload instance.
+ * @param {Object} error Plupload error object.
+ * @return {boolean|void} False to keep the error from other handlers.
+ */
+function handleTooLargeError( up, error ) {
+	const nativeFile = error.file?.getNative?.();
+
+	if (
+		413 !== error.status ||
+		! nativeFile ||
+		! lowerResumableThreshold( nativeFile )
+	) {
+		return;
+	}
+
+	error.file.status = PLUPLOAD_STATUS.QUEUED;
+	continueQueue( up );
+
+	return false;
+}
+
+/**
  * Hooks a plupload instance to use TUS uploads.
  *
  * @param {Object} up Plupload instance.
@@ -221,6 +251,8 @@ function hookPluploadInstance( up ) {
 		undefined,
 		100
 	);
+
+	up.bind( 'Error', handleTooLargeError, undefined, 100 );
 }
 
 /**

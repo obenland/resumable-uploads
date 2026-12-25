@@ -557,14 +557,20 @@ function hookPlupload() {
 		return;
 	}
 
-	uploader.bind( 'FilesAdded', ( ...args ) => {
-		const files = args[ 1 ];
-		files.forEach( ( file ) => {
-			if ( removePendingEntry( file.name, file.size ) ) {
-				trackResumedUpload( file.name, file.size );
-			}
-		} );
-	} );
+	// Runs before core's client-side media processing, which takes images over at priority 100.
+	uploader.bind(
+		'FilesAdded',
+		( ...args ) => {
+			const files = args[ 1 ];
+			files.forEach( ( file ) => {
+				if ( removePendingEntry( file.name, file.size ) ) {
+					trackResumedUpload( file.name, file.size );
+				}
+			} );
+		},
+		undefined,
+		200
+	);
 
 	uploader.bind( 'UploadProgress', ( ...args ) => {
 		announceProgress( args[ 1 ] );

@@ -12,6 +12,7 @@ const path = require( 'path' );
 module.exports = {
 	...defaultConfig,
 	entry: {
+		'api-fetch': path.resolve( __dirname, 'src/api-fetch.js' ),
 		'block-editor': path.resolve( __dirname, 'src/block-editor.js' ),
 		plupload: path.resolve( __dirname, 'src/plupload.js' ),
 		'resume-ui': path.resolve( __dirname, 'src/resume-ui.js' ),

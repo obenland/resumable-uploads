@@ -458,6 +458,44 @@ class Test_Plugin_Init extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that files that fit into one request are left to WordPress, within PHP's own limits.
+	 */
+	public function test_register_scripts_localizes_resumable_threshold() {
+		$expected = min(
+			5 * MB_IN_BYTES,
+			wp_convert_hr_to_bytes( ini_get( 'upload_max_filesize' ) ),
+			wp_convert_hr_to_bytes( ini_get( 'post_max_size' ) ) - 64 * KB_IN_BYTES
+		);
+
+		$this->assertStringContainsString( '"resumableThreshold":"' . $expected . '"', $this->get_localized_config() );
+	}
+
+	/**
+	 * Test that a site can send every file through resumable uploads.
+	 */
+	public function test_register_scripts_localizes_filtered_resumable_threshold() {
+		add_filter( 'uploads_unleashed_resumable_threshold', '__return_zero' );
+		$config = $this->get_localized_config();
+		remove_filter( 'uploads_unleashed_resumable_threshold', '__return_zero' );
+
+		$this->assertStringContainsString( '"resumableThreshold":"0"', $config );
+	}
+
+	/**
+	 * Test that files above a site's maximum upload size aren't left to WordPress, which doesn't know that limit.
+	 */
+	public function test_register_scripts_keeps_resumable_threshold_within_max_upload_size() {
+		$filter = static function () {
+			return MB_IN_BYTES;
+		};
+		add_filter( 'uploads_unleashed_max_upload_size', $filter );
+		$config = $this->get_localized_config();
+		remove_filter( 'uploads_unleashed_max_upload_size', $filter );
+
+		$this->assertStringContainsString( '"resumableThreshold":"' . MB_IN_BYTES . '"', $config );
+	}
+
+	/**
 	 * Registers the scripts again and returns the localized client config.
 	 *
 	 * @return string The inline script defining `uploadsUnleashed`.
@@ -501,6 +539,7 @@ class Test_Plugin_Init extends WP_UnitTestCase {
 			'tus client'   => array( 'uploads-unleashed' ),
 			'pending UI'   => array( 'uploads-unleashed-ui' ),
 			'plupload'     => array( 'uploads-unleashed-plupload' ),
+			'apiFetch'     => array( 'uploads-unleashed-api-fetch' ),
 			'block editor' => array( 'uploads-unleashed-block-editor' ),
 		);
 	}
@@ -534,6 +573,22 @@ class Test_Plugin_Init extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that images core processes in the browser also go through resumable uploads.
+	 */
+	public function test_enqueue_scripts_covers_client_side_media_processing() {
+		$pipeline = 'media-upload-pipeline';
+
+		wp_dequeue_script( $pipeline );
+		uploads_unleashed_enqueue_scripts();
+		$this->assertFalse( wp_script_is( 'uploads-unleashed-api-fetch', 'enqueued' ) );
+
+		wp_register_script( $pipeline, false, array(), '1.0', true );
+		wp_enqueue_script( $pipeline );
+		uploads_unleashed_enqueue_scripts();
+		$this->assertTrue( wp_script_is( 'uploads-unleashed-api-fetch', 'enqueued' ) );
+	}
+
+	/**
 	 * Test that enqueue_ui enqueues script and style.
 	 */
 	public function test_enqueue_ui_enqueues_script_and_style() {
@@ -550,6 +605,7 @@ class Test_Plugin_Init extends WP_UnitTestCase {
 		uploads_unleashed_enqueue_block_editor();
 
 		$this->assertTrue( wp_script_is( 'uploads-unleashed-block-editor', 'enqueued' ) );
+		$this->assertTrue( wp_script_is( 'uploads-unleashed-api-fetch', 'enqueued' ) );
 	}
 
 	/**

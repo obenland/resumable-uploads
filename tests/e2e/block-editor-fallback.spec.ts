@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Locator, Page, Request, Route } from '@playwright/test';
-import { loginAsAdmin } from './utils';
+import { TUS_CHUNK_SIZE, loginAsAdmin } from './utils';
 
 /**
  * End-to-end coverage for the block editor's fallback to a standard upload.
@@ -95,7 +95,7 @@ async function uploadTextFile( page: Page ): Promise< Request[] > {
 		.setInputFiles( {
 			name: `editor-fallback-${ Date.now() }.txt`,
 			mimeType: 'text/plain',
-			buffer: Buffer.from( 'Uploads Unleashed' ),
+			buffer: Buffer.alloc( TUS_CHUNK_SIZE + 1024, 'Unleashed\n' ),
 		} );
 
 	return standardUploads;

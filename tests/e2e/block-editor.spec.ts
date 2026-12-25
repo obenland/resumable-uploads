@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loginAsAdmin } from './utils';
+import { TUS_CHUNK_SIZE, loginAsAdmin, recordTusRequests } from './utils';
 
 /**
  * End-to-end coverage for the block editor `apiFetch` middleware.
@@ -111,6 +111,7 @@ test.describe( 'Block editor', () => {
 			);
 		} );
 
+		const requests = recordTusRequests( page );
 		const filename = `editor-upload-${ Date.now() }`;
 		const finalized = page.waitForResponse(
 			( response ) =>
@@ -124,10 +125,15 @@ test.describe( 'Block editor', () => {
 			.setInputFiles( {
 				name: `${ filename }.gif`,
 				mimeType: 'image/gif',
-				buffer: createAnimatedGif( 320, 240 ),
+				// Padded, so the original is large enough to go through the plugin.
+				buffer: Buffer.concat( [
+					createAnimatedGif( 320, 240 ),
+					Buffer.alloc( TUS_CHUNK_SIZE ),
+				] ),
 			} );
 
 		expect( ( await finalized ).status() ).toBe( 200 );
+		expect( requests.creations ).toHaveLength( 1 );
 
 		const attachments = await page.evaluate(
 			( search ) =>

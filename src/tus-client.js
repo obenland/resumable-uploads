@@ -7,7 +7,7 @@
  */
 
 import * as tus from 'tus-js-client';
-import { addFilter } from '@wordpress/hooks';
+import { addFilter, applyFilters } from '@wordpress/hooks';
 import { __ } from '@wordpress/i18n';
 
 /**
@@ -283,6 +283,19 @@ function getChunkSize() {
 }
 
 /**
+ * Returns the size up to which files are uploaded in a single request, the standard WordPress way.
+ *
+ * Localized from the server's `uploads_unleashed_resumable_threshold` filter.
+ *
+ * @since 1.3.0
+ *
+ * @return {number} Size in bytes.
+ */
+function getResumableThreshold() {
+	return parseInt( window.uploadsUnleashed?.resumableThreshold, 10 ) || 0;
+}
+
+/**
  * Whether HEAD, PATCH and DELETE go out as POST with an X-HTTP-Method-Override header.
  *
  * @since 1.2.0
@@ -298,7 +311,7 @@ function usesMethodOverride() {
  *
  * @since 1.2.0
  *
- * @param {string}         key   Config key, `maxChunkSize` or `methodOverride`.
+ * @param {string}         key   Config key: `maxChunkSize`, `methodOverride` or `resumableThreshold`.
  * @param {number|boolean} value The value.
  */
 function rememberLimit( key, value ) {
@@ -1313,6 +1326,54 @@ export async function discardPendingUpload( pendingUpload ) {
 	removeStoredUpload( pendingUpload.key );
 	removeUploadProgress( pendingUpload.uploadUrl );
 }
+
+/**
+ * Files that go out in a single request because of their size.
+ *
+ * @since 1.3.0
+ */
+const smallFiles = new WeakSet();
+
+/**
+ * Lowers the threshold for resumable uploads below the size of a file.
+ *
+ * For a file that went out in a single request because of its size, and that
+ * the host rejected as too large.
+ *
+ * @since 1.3.0
+ *
+ * @param {File} file The rejected file.
+ * @return {boolean} Whether the file now qualifies for a resumable upload.
+ */
+export function lowerResumableThreshold( file ) {
+	// Not the current threshold: another file may have lowered it while this one was on its way.
+	if ( ! smallFiles.delete( file ) ) {
+		return false;
+	}
+
+	rememberLimit(
+		'resumableThreshold',
+		Math.min( getResumableThreshold(), file.size - 1 )
+	);
+
+	// Other code may keep the file from TUS whatever its size. Documented in src/plupload.js.
+	return applyFilters( 'uploadsUnleashed.shouldUseTus', true, file );
+}
+
+// Leave small files, which gain nothing from chunks, to WordPress.
+addFilter(
+	'uploadsUnleashed.shouldUseTus',
+	'uploads-unleashed/file-size',
+	( shouldUseTus, file ) => {
+		if ( ! shouldUseTus || file.size > getResumableThreshold() ) {
+			return shouldUseTus;
+		}
+
+		smallFiles.add( file );
+
+		return false;
+	}
+);
 
 // ============================================================================
 // Third-Party Compatibility

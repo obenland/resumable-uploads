@@ -1,10 +1,9 @@
 import { test, expect } from '@playwright/test';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import {
 	TUS_CHUNK_SIZE,
 	TUS_UPLOAD_URL,
 	countStoredUploads,
+	createLargeImage,
 	createTextFile,
 	getAttachment,
 	getAttachmentFileSize,
@@ -27,14 +26,13 @@ test.describe( 'TUS uploads on Media → Add New', () => {
 		await loginAsAdmin( page );
 	} );
 
-	test( 'uploads a single file through TUS', async ( { page } ) => {
+	// Since WordPress 7.2, core takes images from plupload and sends them to the REST API.
+	test( 'uploads a large image through TUS', async ( { page } ) => {
 		const requests = recordTusRequests( page );
 		const input = await gotoMediaNew( page );
 
 		const filename = uniqueFilename( 'tus-single', 'png' );
-		const buffer = await fs.readFile(
-			path.resolve( __dirname, 'fixtures/test-image.png' )
-		);
+		const buffer = await createLargeImage();
 		await input.setInputFiles( {
 			name: filename,
 			mimeType: 'image/png',
@@ -44,7 +42,7 @@ test.describe( 'TUS uploads on Media → Add New', () => {
 		const id = await waitForMediaNewUpload( page, filename );
 
 		expect( requests.creations ).toHaveLength( 1 );
-		expect( requests.patches ).toHaveLength( 1 );
+		expect( requests.patches ).toHaveLength( 2 );
 
 		const attachment = await getAttachment( page, id );
 		expect( attachment.source_url ).toContain( filename );
@@ -52,6 +50,19 @@ test.describe( 'TUS uploads on Media → Add New', () => {
 			buffer.length
 		);
 		expect( await countStoredUploads( page ) ).toBe( 0 );
+	} );
+
+	test( 'leaves small files to WordPress', async ( { page }, testInfo ) => {
+		const filename = uniqueFilename( 'tus-small', 'txt' );
+		const filePath = await createTextFile( testInfo, filename, 1024 );
+
+		const requests = recordTusRequests( page );
+		const input = await gotoMediaNew( page );
+		await input.setInputFiles( filePath );
+
+		await waitForMediaNewUpload( page, filename );
+
+		expect( requests.creations ).toHaveLength( 0 );
 	} );
 
 	test( 'uploads a file larger than one chunk in several PATCH requests', async ( {
