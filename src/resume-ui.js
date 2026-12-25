@@ -491,6 +491,29 @@ function renderPendingUploads( pending ) {
 				'click',
 				() =>
 					confirmDiscard( li, item, async () => {
+						// Another tab may have resumed it since the list was rendered.
+						const interrupted = await getInterruptedUploads();
+						if (
+							! interrupted.some(
+								( { uploadUrl } ) =>
+									uploadUrl === item.uploadUrl
+							)
+						) {
+							removeListItem( li, true );
+							speak(
+								sprintf(
+									/* translators: 1: filename */
+									__(
+										'The upload of %1$s is no longer interrupted.',
+										'uploads-unleashed'
+									),
+									item.filename
+								),
+								'polite'
+							);
+							return;
+						}
+
 						await discardPendingUpload( item );
 						removeListItem( li, true );
 						speak(

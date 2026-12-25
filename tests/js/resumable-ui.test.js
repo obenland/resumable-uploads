@@ -354,6 +354,21 @@ describe( 'discard button', () => {
 		expect( list.children.length ).toBe( 0 );
 	} );
 
+	it( 'only removes an item that another tab has resumed meanwhile', async () => {
+		setupDOM();
+		const { discardPendingUpload, getInterruptedUploads } =
+			await importModule( [
+				createPendingUploadEntry( 'test.txt', 1024 ),
+			] );
+		getInterruptedUploads.mockResolvedValue( [] );
+
+		discardItem( document.querySelector( '.uploads-unleashed-list li' ) );
+		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+		expect( discardPendingUpload ).not.toHaveBeenCalled();
+		expect( document.querySelector( 'li' ) ).toBeNull();
+	} );
+
 	it( 'hides container when last item is discarded', async () => {
 		setupDOM();
 
