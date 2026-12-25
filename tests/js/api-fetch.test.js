@@ -279,6 +279,28 @@ describe( 'tusMiddleware', () => {
 			}
 		);
 
+		it.each( [
+			[ 'any interrupted upload on media-new.php', {}, true ],
+			[ 'only matching uploads elsewhere', undefined, false ],
+		] )( 'resumes %s', async ( _, uploader, resumeAny ) => {
+			const file = new File( [ 'image' ], 'photo.jpg' );
+			const body = new FormData();
+			body.append( 'file', file );
+			upload.mockResolvedValue( { id: 123 } );
+			window.uploader = uploader;
+
+			await tusMiddleware(
+				{ path: '/wp/v2/media', method: 'POST', body },
+				next
+			);
+			delete window.uploader;
+
+			expect( upload ).toHaveBeenCalledWith(
+				file,
+				expect.objectContaining( { resumeAny } )
+			);
+		} );
+
 		it( 'intercepts uploads with generate_sub_sizes=true and convert_format=true', async () => {
 			const formData = new FormData();
 			formData.append( 'file', new File( [ 'video' ], 'movie.mp4' ) );

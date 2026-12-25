@@ -56,7 +56,7 @@ function resumeFile( file, pending ) {
 		{ id, type: 'snackbar' }
 	);
 
-	upload( file )
+	upload( file, { resumeAny: true } )
 		.then( () => {
 			notices.createSuccessNotice(
 				sprintf(

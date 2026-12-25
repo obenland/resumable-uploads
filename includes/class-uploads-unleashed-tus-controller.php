@@ -385,6 +385,7 @@ class Uploads_Unleashed_TUS_Controller extends WP_REST_Controller {
 				'filetype' => $metadata['filetype'] ?? 'application/octet-stream',
 				'length'   => $upload_length,
 				'params'   => $this->get_upload_params( $metadata ),
+				'extra'    => $this->get_request_params( $metadata ),
 			),
 			$request
 		);
@@ -602,6 +603,7 @@ class Uploads_Unleashed_TUS_Controller extends WP_REST_Controller {
 	 *
 	 * @since 0.1.0
 	 * @since 1.2.0 Idempotent. Returns a 423 error while another request finalizes the upload.
+	 * @since 1.3.0 Puts the params other plugins added to the upload into `$_POST` and `$_REQUEST` meanwhile.
 	 *
 	 * @param string $upload_id   The upload ID.
 	 * @param array  $upload_data The upload session data.
@@ -615,6 +617,10 @@ class Uploads_Unleashed_TUS_Controller extends WP_REST_Controller {
 			return new WP_Error( 'rest_upload_locked', __( 'The upload is still being processed. Try again shortly.', 'uploads-unleashed' ), array( 'status' => 423 ) );
 		}
 
+		// phpcs:disable WordPress.Security.NonceVerification -- The REST API has verified the nonce.
+		$original_post    = $_POST;
+		$original_request = $_REQUEST;
+
 		try {
 			// Re-read under the lock: another request may have advanced or canceled the upload.
 			$upload_data = ( new Uploads_Unleashed_TUS_Upload_Session() )->get( $upload_id );
@@ -623,8 +629,21 @@ class Uploads_Unleashed_TUS_Controller extends WP_REST_Controller {
 				return new WP_Error( 'rest_upload_not_found', __( 'Upload not found.', 'uploads-unleashed' ), array( 'status' => 404 ) );
 			}
 
+			/*
+			 * Where other plugins look for them during a regular upload. Values of the current
+			 * request win, except for the post: only the stored one has been checked.
+			 */
+			$checked_post = array( 'post_id' => $upload_data['params']['post'] ?? 0 );
+			$extra        = wp_slash( $upload_data['extra'] ?? array() );
+			$_POST        = $checked_post + $_POST + $extra;
+			$_REQUEST     = $checked_post + $_REQUEST + $extra;
+
 			return $this->finalize_locked_upload( $upload_id, $upload_data );
 		} finally {
+			$_POST    = $original_post;
+			$_REQUEST = $original_request;
+			// phpcs:enable WordPress.Security.NonceVerification
+
 			$storage->unlock( $lock );
 		}
 	}
@@ -1414,6 +1433,22 @@ class Uploads_Unleashed_TUS_Controller extends WP_REST_Controller {
 		}
 
 		return $params;
+	}
+
+	/**
+	 * Extracts the params that other plugins added to an upload from Upload-Metadata.
+	 *
+	 * Core accepts the same params, from the same users, with a regular upload.
+	 *
+	 * @since 1.3.0
+	 *
+	 * @param array $metadata Parsed Upload-Metadata.
+	 * @return array The params, without the ones that core itself uses to route and authenticate a request.
+	 */
+	private function get_request_params( array $metadata ): array {
+		wp_parse_str( $metadata['request_params'] ?? '', $params );
+
+		return array_diff_key( $params, array_flip( array( 'action', '_wpnonce', '_ajax_nonce', 'rest_route', 'post_id' ) ) );
 	}
 
 	/**

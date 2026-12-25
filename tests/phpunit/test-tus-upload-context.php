@@ -161,6 +161,49 @@ class Test_Uploads_Unleashed_TUS_Upload_Context extends WP_Test_REST_TestCase {
 	}
 
 	/**
+	 * Tests that params of other plugins are in $_POST and $_REQUEST while the file is stored, and only then.
+	 *
+	 * WooCommerce's `type` param is what keeps paid downloads out of the public uploads folder.
+	 */
+	public function test_request_params_are_visible_while_storing_the_file(): void {
+		// phpcs:disable WordPress.Security -- Compares the superglobals, doesn't process them.
+		$_REQUEST['post_id'] = 'not checked';
+
+		$before = array( $_POST, $_REQUEST );
+		$during = array();
+		$move   = static function ( array $uploads ) use ( &$during ): array {
+			if ( 'downloadable_product' === ( $_POST['type'] ?? '' ) ) {
+				$during          = array( $_POST, $_REQUEST );
+				$uploads['path'] = $uploads['basedir'] . '/protected';
+				$uploads['url']  = $uploads['baseurl'] . '/protected';
+			}
+			return $uploads;
+		};
+		add_filter( 'upload_dir', $move );
+
+		$response = $this->upload_image(
+			'canola.jpg',
+			array(
+				'post'           => self::$post_id,
+				'request_params' => "type=downloadable_product&nested[key]=it's&action=delete&_wpnonce=1&post_id=1",
+			)
+		);
+
+		remove_filter( 'upload_dir', $move );
+
+		$expected = array(
+			'type'    => 'downloadable_product',
+			'nested'  => array( 'key' => "it\\'s" ),
+			'post_id' => self::$post_id,
+		);
+		$this->assertEquals( array( $expected + $before[0], $expected + $before[1] ), $during );
+		$this->assertSame( $before, array( $_POST, $_REQUEST ) );
+		$this->assertStringContainsString( '/protected/', get_attached_file( $response->get_data()['id'] ) );
+		unset( $_REQUEST['post_id'] );
+		// phpcs:enable WordPress.Security
+	}
+
+	/**
 	 * Tests that an upload can't be attached to a post the user can't edit.
 	 */
 	public function test_create_rejects_post_user_cannot_edit(): void {

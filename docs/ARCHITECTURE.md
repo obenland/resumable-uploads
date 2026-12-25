@@ -134,6 +134,8 @@ The main REST API controller implementing TUS 1.0.0:
 
 **Upload context:** `Upload-Metadata` also carries the params of core's `POST /wp/v2/media` that the block editor and media library send: `post`, `title`, `caption`, `description`, `alt_text`, `generate_sub_sizes` and `convert_format`. Creation requires `edit_post` on `post`, as core does. Finalization creates the attachment with `Uploads_Unleashed_TUS_Attachments_Controller`, a subclass of core's attachments controller that runs core's `create_item()` on the moved file, so the params, EXIF/IPTC defaults and insert hooks behave exactly as in core.
 
+**Params of other plugins:** Plugins can add params to the uploader and read them from `$_POST` during the upload. WooCommerce, for example, sends `type=downloadable_product` to store paid downloads in a protected folder. These params travel as a query string in the `request_params` field of `Upload-Metadata`, are kept in the session, and are in `$_POST` and `$_REQUEST` while the upload is finalized, along with the validated `post_id`, which replaces one from the request. They never replace values of the current request, and `action`, `_wpnonce`, `_ajax_nonce`, `rest_route` and `post_id` are dropped. An interrupted upload only continues in an uploader that adds the same params, or when the user resumes it on Add New Media or through the editor’s notice.
+
 **Security:**
 - User authentication required
 - Ownership verification
@@ -163,6 +165,7 @@ Manages upload session metadata using WordPress transients:
     'offset'     => 0,
     'status'     => 'uploading', // 'finalizing', then 'finalized'.
     'params'     => [ 'post' => 42 ], // Upload context from Upload-Metadata.
+    'extra'      => [ 'type' => 'downloadable_product' ], // Params of other plugins.
     'created_at' => 1700000000,
     'expires_at' => 1700086400,
 ]

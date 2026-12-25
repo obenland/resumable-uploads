@@ -25,6 +25,7 @@ vi.mock( 'tus-js-client', () => {
 		abort: vi.fn().mockResolvedValue( undefined ),
 		findPreviousUploads: vi.fn().mockResolvedValue( [] ),
 		resumeFromPreviousUpload: vi.fn(),
+		options: { metadata: {} },
 	};
 
 	return {
@@ -124,8 +125,13 @@ describe( 'upload', () => {
 				caption: '',
 				alt_text: 'Alt',
 				generate_sub_sizes: false,
-				status: 'publish',
 				filename: 'evil.php',
+				action: 'upload-attachment',
+				_wpnonce: 'abc',
+				_ajax_nonce: 'def',
+				post_id: 42,
+				type: 'downloadable_product',
+				post_data: { context: 'site-icon' },
 			},
 		} );
 
@@ -134,6 +140,8 @@ describe( 'upload', () => {
 			title: 'Title',
 			alt_text: 'Alt',
 			generate_sub_sizes: 'false',
+			request_params:
+				'filename=evil.php&type=downloadable_product&post_data%5Bcontext%5D=site-icon',
 			filename: 'test.txt',
 			filetype: 'text/plain',
 		} );
@@ -283,6 +291,69 @@ describe( 'upload', () => {
 			previousUploadData
 		);
 	} );
+
+	it.each( [
+		[ 'uploader with params', { params: { type: 'product' } }, [ '/b' ] ],
+		[ 'uploader without params', { params: { post: 1 } }, [] ],
+		[ 'user', { params: { post: 1 }, resumeAny: true }, [ '/a' ] ],
+	] )(
+		'resumes only a matching upload for the %s',
+		async ( _, options, expected ) => {
+			const file = new File( [ 'test' ], 'test.txt' );
+			upload( file );
+			const mockUpload = tus.Upload.mock.results[ 0 ].value;
+			mockUpload.findPreviousUploads.mockResolvedValueOnce( [
+				{ uploadUrl: '/a', metadata: { request_params: 'type=other' } },
+				{
+					uploadUrl: '/b',
+					metadata: { request_params: 'type=product' },
+				},
+			] );
+
+			upload( file, options );
+			await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+			expect(
+				mockUpload.resumeFromPreviousUpload.mock.calls.map(
+					( [ { uploadUrl } ] ) => uploadUrl
+				)
+			).toEqual( expected );
+		}
+	);
+
+	it.each( [
+		[
+			'the stored params but its own image flags for the user',
+			{ resumeAny: true },
+			{ post: '1', generate_sub_sizes: 'true', convert_format: 'false' },
+		],
+		[
+			'its own params for an uploader',
+			{},
+			{ post: '2', convert_format: 'false' },
+		],
+	] )(
+		'recreates an upload the server lost with %s',
+		async ( _, options, expected ) => {
+			const file = new File( [ 'test' ], 'test.txt' );
+			upload( file );
+			const mockUpload = tus.Upload.mock.results[ 0 ].value;
+			mockUpload.options = {
+				metadata: { post: '2', convert_format: 'false' },
+			};
+			mockUpload.findPreviousUploads.mockResolvedValueOnce( [
+				{
+					uploadUrl: '/a',
+					metadata: { post: '1', generate_sub_sizes: 'false' },
+				},
+			] );
+
+			upload( file, options );
+			await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+			expect( mockUpload.options.metadata ).toEqual( expected );
+		}
+	);
 
 	it( 'resolves with attachment data on success', async () => {
 		const file = new File( [ 'test' ], 'test.txt' );

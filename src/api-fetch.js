@@ -201,6 +201,8 @@ const tusMiddleware = async ( options, next ) => {
 		return await upload( file, {
 			signal: options.signal,
 			params: Object.fromEntries( options.body ),
+			// Only media-new.php has this uploader; it lists the interrupted uploads of all uploaders.
+			resumeAny: Boolean( window.uploader ),
 		} );
 	} catch ( error ) {
 		// A cancelled upload must stay cancelled, without a notice.
