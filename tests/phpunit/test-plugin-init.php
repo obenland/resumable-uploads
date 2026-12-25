@@ -482,6 +482,20 @@ class Test_Plugin_Init extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that files above a site's maximum upload size aren't left to WordPress, which doesn't know that limit.
+	 */
+	public function test_register_scripts_keeps_resumable_threshold_within_max_upload_size() {
+		$filter = static function () {
+			return MB_IN_BYTES;
+		};
+		add_filter( 'uploads_unleashed_max_upload_size', $filter );
+		$config = $this->get_localized_config();
+		remove_filter( 'uploads_unleashed_max_upload_size', $filter );
+
+		$this->assertStringContainsString( '"resumableThreshold":"' . MB_IN_BYTES . '"', $config );
+	}
+
+	/**
 	 * Registers the scripts again and returns the localized client config.
 	 *
 	 * @return string The inline script defining `uploadsUnleashed`.

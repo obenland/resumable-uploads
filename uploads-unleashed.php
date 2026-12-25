@@ -184,6 +184,13 @@ function uploads_unleashed_get_resumable_threshold(): int {
 		...$php_limits
 	);
 
+	// WordPress doesn't know this limit, so larger files have to go through the controller, which rejects them.
+	$threshold = min(
+		$threshold,
+		/** This filter is documented in includes/class-uploads-unleashed-tus-controller.php */
+		(int) apply_filters( 'uploads_unleashed_max_upload_size', $threshold, new WP_REST_Request( 'POST', '/wp/v2/media' ) )
+	);
+
 	/**
 	 * Filters the size up to which files are uploaded the standard WordPress way.
 	 *
@@ -191,8 +198,8 @@ function uploads_unleashed_get_resumable_threshold(): int {
 	 *
 	 * @since 1.3.0
 	 *
-	 * @param int $threshold Size in bytes. Default 5 MB, or the maximum chunk size or PHP's
-	 *                       own upload limit if one of them is lower.
+	 * @param int $threshold Size in bytes. Default 5 MB, or the maximum chunk size, the maximum
+	 *                       upload size or PHP's own upload limit if one of them is lower.
 	 */
 	return max( 0, (int) apply_filters( 'uploads_unleashed_resumable_threshold', $threshold ) );
 }

@@ -8,6 +8,8 @@ The Uploads Unleashed plugin provides filters and actions that allow other plugi
 
 Override the maximum allowed upload size.
 
+The filter also runs when the scripts are registered, with at most 5 MB as the value. If it returns less, files above that size always use resumable uploads, so that the limit applies to them.
+
 **Parameters:**
 - `$max_size` (int) - The maximum upload size in bytes.
 - `$request` (WP_REST_Request) - The REST request object.
@@ -57,7 +59,7 @@ add_filter( 'uploads_unleashed_max_chunk_size', function( $max_chunk_size, $requ
 
 Override the size up to which files are uploaded the standard WordPress way. Larger files use resumable uploads.
 
-The default is 5 MB, the size of one chunk: a smaller file gains nothing from a resumable upload. It’s lower if `uploads_unleashed_max_chunk_size`, or PHP’s `upload_max_filesize` or `post_max_size`, is lower. If a web server or proxy rejects a file below the threshold with 413, the browser uploads that file in chunks, along with later files of that size.
+The default is 5 MB, the size of one chunk: a smaller file gains nothing from a resumable upload. It’s lower if `uploads_unleashed_max_chunk_size`, `uploads_unleashed_max_upload_size`, or PHP’s `upload_max_filesize` or `post_max_size`, is lower. If a web server or proxy rejects a file below the threshold with 413, the browser uploads that file in chunks, along with later files of that size.
 
 To decide per file instead, use the JavaScript filter `uploadsUnleashed.shouldUseTus`. It receives `false` for files up to the threshold.
 
