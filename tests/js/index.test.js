@@ -127,6 +127,7 @@ describe( 'upload', () => {
 				filename: 'evil.php',
 				action: 'upload-attachment',
 				_wpnonce: 'abc',
+				_ajax_nonce: 'def',
 				post_id: 42,
 				type: 'downloadable_product',
 				post_data: { context: 'site-icon' },

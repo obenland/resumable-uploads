@@ -629,10 +629,14 @@ class Uploads_Unleashed_TUS_Controller extends WP_REST_Controller {
 				return new WP_Error( 'rest_upload_not_found', __( 'Upload not found.', 'uploads-unleashed' ), array( 'status' => 404 ) );
 			}
 
-			// Where other plugins look for them during a regular upload. Values of the current request win.
-			$request_params = wp_slash( ( $upload_data['extra'] ?? array() ) + array( 'post_id' => $upload_data['params']['post'] ?? 0 ) );
-			$_POST         += $request_params;
-			$_REQUEST      += $request_params;
+			/*
+			 * Where other plugins look for them during a regular upload. Values of the current
+			 * request win, except for the post: only the stored one has been checked.
+			 */
+			$checked_post = array( 'post_id' => $upload_data['params']['post'] ?? 0 );
+			$extra        = wp_slash( $upload_data['extra'] ?? array() );
+			$_POST        = $checked_post + $_POST + $extra;
+			$_REQUEST     = $checked_post + $_REQUEST + $extra;
 
 			return $this->finalize_locked_upload( $upload_id, $upload_data );
 		} finally {

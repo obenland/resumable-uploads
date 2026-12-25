@@ -765,7 +765,14 @@ const UPLOAD_PARAMS = [
  *
  * @since 1.3.0
  */
-const FORM_FIELDS = [ 'action', '_wpnonce', 'post_id', 'short', 'file' ];
+const FORM_FIELDS = [
+	'action',
+	'_wpnonce',
+	'_ajax_nonce',
+	'post_id',
+	'short',
+	'file',
+];
 
 /**
  * Adds a value to a query string, with PHP's bracket notation for nested ones.

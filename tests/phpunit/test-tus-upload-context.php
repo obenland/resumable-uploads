@@ -167,6 +167,8 @@ class Test_Uploads_Unleashed_TUS_Upload_Context extends WP_Test_REST_TestCase {
 	 */
 	public function test_request_params_are_visible_while_storing_the_file(): void {
 		// phpcs:disable WordPress.Security -- Compares the superglobals, doesn't process them.
+		$_REQUEST['post_id'] = 'not checked';
+
 		$before = array( $_POST, $_REQUEST );
 		$during = array();
 		$move   = static function ( array $uploads ) use ( &$during ): array {
@@ -194,9 +196,10 @@ class Test_Uploads_Unleashed_TUS_Upload_Context extends WP_Test_REST_TestCase {
 			'nested'  => array( 'key' => "it\\'s" ),
 			'post_id' => self::$post_id,
 		);
-		$this->assertEquals( array( $before[0] + $expected, $before[1] + $expected ), $during );
+		$this->assertEquals( array( $expected + $before[0], $expected + $before[1] ), $during );
 		$this->assertSame( $before, array( $_POST, $_REQUEST ) );
 		$this->assertStringContainsString( '/protected/', get_attached_file( $response->get_data()['id'] ) );
+		unset( $_REQUEST['post_id'] );
 		// phpcs:enable WordPress.Security
 	}
 
