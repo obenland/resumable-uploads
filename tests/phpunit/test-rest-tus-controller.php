@@ -1575,9 +1575,10 @@ class Test_Uploads_Unleashed_TUS_Controller extends WP_Test_REST_Controller_Test
 			 * @param array  $upload_result The upload result.
 			 * @param string $upload_id     The upload ID.
 			 * @param array  $params        The upload params.
+			 * @param string $name          The original filename.
 			 * @return WP_Error Always.
 			 */
-			protected function create_attachment( array $upload_result, string $upload_id = '', array $params = array() ) {
+			protected function create_attachment( array $upload_result, string $upload_id = '', array $params = array(), string $name = '' ) {
 				return new WP_Error( 'db_insert_error', 'Could not insert post into the database.', array( 'status' => 500 ) );
 			}
 		};

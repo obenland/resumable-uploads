@@ -157,7 +157,8 @@ Manages upload session metadata using WordPress transients:
 [
     'upload_id'  => 'uuid-v4',
     'user_id'    => 1,
-    'filename'   => 'photo.jpg',
+    'filename'   => 'My-photo.jpg',
+    'name'       => 'My photo.jpg', // As on the user's device, for the default title.
     'filetype'   => 'image/jpeg',
     'length'     => 5242880,
     'offset'     => 0,

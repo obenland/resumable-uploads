@@ -212,6 +212,16 @@ class Test_Uploads_Unleashed_TUS_Upload_Context extends WP_Test_REST_TestCase {
 	}
 
 	/**
+	 * Tests that the default title is the name of the file as the user knows it, like in core.
+	 */
+	public function test_title_defaults_to_original_filename(): void {
+		$response   = $this->upload_image( 'canola.jpg', array( 'filename' => 'My Summer Photo (final) – Zoë.v2.jpg' ) );
+		$attachment = get_post( $response->get_data()['id'] );
+
+		$this->assertSame( 'My Summer Photo (final) – Zoë.v2', $attachment->post_title );
+	}
+
+	/**
 	 * Tests that core's REST insert hooks fire with the upload's fields.
 	 */
 	public function test_fires_core_attachment_hooks(): void {

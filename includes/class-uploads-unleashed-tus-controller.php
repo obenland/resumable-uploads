@@ -382,6 +382,7 @@ class Uploads_Unleashed_TUS_Controller extends WP_REST_Controller {
 		$upload_id = $session->create(
 			array(
 				'filename' => $filename,
+				'name'     => $metadata['filename'],
 				'filetype' => $metadata['filetype'] ?? 'application/octet-stream',
 				'length'   => $upload_length,
 				'params'   => $this->get_upload_params( $metadata ),
@@ -751,7 +752,7 @@ class Uploads_Unleashed_TUS_Controller extends WP_REST_Controller {
 		$creating = empty( $upload_data['attachment_id'] );
 
 		if ( $creating ) {
-			$attachment_id = $this->create_attachment( $upload_data['file'], $upload_id, $upload_data['params'] ?? array() );
+			$attachment_id = $this->create_attachment( $upload_data['file'], $upload_id, $upload_data['params'] ?? array(), $upload_data['name'] ?? '' );
 
 			if ( is_wp_error( $attachment_id ) ) {
 				// The file was already moved out of the chunk directory.
@@ -1045,17 +1046,20 @@ class Uploads_Unleashed_TUS_Controller extends WP_REST_Controller {
 	 *
 	 * @since 0.1.0
 	 * @since 1.2.0 Creates the attachment through core's attachments controller. Added `$upload_id` and `$params`.
+	 * @since 1.3.0 Added `$name`.
 	 *
 	 * @param array  $upload_result The upload result from sideload_to_uploads().
 	 * @param string $upload_id     Optional. The upload ID. Default empty.
 	 * @param array  $params        Optional. Params of POST /wp/v2/media from Upload-Metadata. Default empty.
+	 * @param string $name          Optional. The file's name on the user's device, which core turns into the default title. Default empty.
 	 * @return int|WP_Error Attachment ID on success, WP_Error on failure.
 	 */
-	protected function create_attachment( array $upload_result, string $upload_id = '', array $params = array() ) {
+	protected function create_attachment( array $upload_result, string $upload_id = '', array $params = array(), string $name = '' ) {
 		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
 		foreach ( $params as $key => $value ) {
 			$request->set_param( $key, $value );
 		}
+		$request->set_file_params( array( 'file' => array( 'name' => $name ) ) );
 
 		$record_attachment = static function ( WP_Post $attachment, WP_REST_Request $insert_request ) use ( $request, $upload_id ): void {
 			if ( $insert_request === $request ) {
