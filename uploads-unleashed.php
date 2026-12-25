@@ -394,6 +394,7 @@ function uploads_unleashed_cors_exposed_headers( array $headers ): array {
 			'Upload-Expires',
 			'Tus-Version',
 			'Tus-Extension',
+			'Tus-Checksum-Algorithm',
 			'Tus-Max-Size',
 			'Location',
 		)
