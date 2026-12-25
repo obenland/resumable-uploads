@@ -84,6 +84,30 @@ function isTusUnavailable( error ) {
 }
 
 /**
+ * Checks whether to upload a file through TUS.
+ *
+ * @since 1.3.0
+ *
+ * @param {File} file The file being uploaded.
+ * @return {boolean} Whether to use TUS.
+ */
+function shouldUseTus( file ) {
+	/**
+	 * Filters whether to use TUS for a given file upload.
+	 *
+	 * Returning false causes the standard wp.apiFetch upload path to be
+	 * used instead of the TUS protocol.
+	 *
+	 * @since 1.0.0
+	 * @since 1.3.0 False for files up to the `uploads_unleashed_resumable_threshold`.
+	 *
+	 * @param {boolean} shouldUseTus Whether to use TUS. Default true, or false for small files.
+	 * @param {File}    file         The file being uploaded.
+	 */
+	return applyFilters( 'uploadsUnleashed.shouldUseTus', true, file );
+}
+
+/**
  * Result of a standard upload that the host rejected as too large.
  *
  * @since 1.3.0
@@ -122,7 +146,12 @@ async function standardUpload( options, next, file ) {
 	try {
 		response = await next( { ...options, parse: false } );
 	} catch ( error ) {
-		if ( 413 === error?.status && lowerResumableThreshold( file ) ) {
+		// Asks the filter again, since other code may keep the file from TUS whatever its size.
+		if (
+			413 === error?.status &&
+			lowerResumableThreshold( file ) &&
+			shouldUseTus( file )
+		) {
 			return TOO_LARGE;
 		}
 
@@ -155,25 +184,7 @@ const tusMiddleware = async ( options, next ) => {
 		return next( options );
 	}
 
-	/**
-	 * Filters whether to use TUS for a given file upload.
-	 *
-	 * Returning false causes the standard wp.apiFetch upload path to be
-	 * used instead of the TUS protocol.
-	 *
-	 * @since 1.0.0
-	 * @since 1.3.0 False for files up to the `uploads_unleashed_resumable_threshold`.
-	 *
-	 * @param {boolean} shouldUseTus Whether to use TUS. Default true, or false for small files.
-	 * @param {File}    file         The file being uploaded.
-	 */
-	const shouldUseTus = applyFilters(
-		'uploadsUnleashed.shouldUseTus',
-		true,
-		file
-	);
-
-	if ( ! shouldUseTus ) {
+	if ( ! shouldUseTus( file ) ) {
 		const result = await standardUpload( options, next, file );
 
 		if ( TOO_LARGE !== result ) {
