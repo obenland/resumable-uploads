@@ -1712,6 +1712,10 @@ class Test_Uploads_Unleashed_TUS_Controller extends WP_Test_REST_Controller_Test
 	 * Test a chunk that no longer fits on the disk fails, and doesn't count as received.
 	 */
 	public function test_patch_fails_when_disk_is_full(): void {
+		if ( ! file_exists( '/dev/full' ) ) {
+			$this->markTestSkipped( 'This system has no device that is always full.' );
+		}
+
 		$upload_id  = $this->create_upload_session( array( 'length' => 13 ) );
 		$chunk_path = ( new Uploads_Unleashed_TUS_Chunk_Storage() )->get_path( $upload_id );
 
