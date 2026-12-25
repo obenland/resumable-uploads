@@ -28,6 +28,7 @@ test.describe( 'TUS endpoint', () => {
 		expect( response.headers() ).toMatchObject( {
 			'tus-version': '1.0.0',
 			'tus-extension': 'creation,expiration,termination,checksum',
+			'tus-checksum-algorithm': 'sha256,sha1,md5',
 		} );
 	} );
 
@@ -63,7 +64,7 @@ test.describe( 'TUS endpoint', () => {
 		expect( ( await sendChunk( 0, first ) ).status() ).toBe( 204 );
 
 		// A damaged chunk is refused, so the upload stays where it was.
-		await sendChunk( 12, second, first );
+		expect( ( await sendChunk( 12, second, first ) ).status() ).toBe( 460 );
 		const state = await page.request.head( location, { headers } );
 		expect( state.headers()[ 'upload-offset' ] ).toBe( '12' );
 

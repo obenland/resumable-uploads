@@ -137,6 +137,7 @@ class Uploads_Unleashed_TUS_Controller extends WP_REST_Controller {
 		$response->header( 'Tus-Resumable', self::TUS_VERSION );
 		$response->header( 'Tus-Version', self::TUS_VERSION );
 		$response->header( 'Tus-Extension', self::TUS_EXTENSIONS );
+		$response->header( 'Tus-Checksum-Algorithm', 'sha256,sha1,md5' );
 		$response->header( 'Tus-Max-Size', $max_size );
 
 		return $response;
@@ -1267,10 +1268,13 @@ class Uploads_Unleashed_TUS_Controller extends WP_REST_Controller {
 
 		// Compare checksums.
 		if ( ! hash_equals( $expected_checksum, $actual_checksum ) ) {
+			// WordPress doesn't know this TUS-specific status and would leave the response at 200.
+			status_header( 460, 'Checksum Mismatch' );
+
 			return new WP_Error(
 				'rest_checksum_mismatch',
 				__( 'Checksum mismatch. The uploaded data does not match the provided checksum.', 'uploads-unleashed' ),
-				array( 'status' => 460 ) // TUS-specific status code for checksum mismatch.
+				array( 'status' => 460 )
 			);
 		}
 
