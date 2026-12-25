@@ -61,6 +61,13 @@ function getNonce() {
 class RetryRequestError extends Error {}
 
 /**
+ * Error thrown from a response hook to fail an upload but keep it resumable.
+ *
+ * @since 1.3.0
+ */
+class KeepUploadError extends Error {}
+
+/**
  * The nonce refresh in flight, shared by all requests that need it.
  *
  * @since 1.2.0
@@ -724,10 +731,42 @@ function shouldRetry( error ) {
 		return true;
 	}
 
+	if ( error.causingError instanceof KeepUploadError ) {
+		return false;
+	}
+
 	const status = error.originalResponse?.getStatus() || 0;
 
-	// Everything but client errors, except offset conflicts and locked uploads.
-	return status < 400 || status >= 500 || 409 === status || 423 === status;
+	// Everything but client errors, except offset conflicts, locked uploads and rate limits.
+	return (
+		status < 400 || status >= 500 || [ 409, 423, 429 ].includes( status )
+	);
+}
+
+/**
+ * Fails the request for the offset of a stored upload unless the upload is there, locked or gone.
+ *
+ * tus starts over from the first byte after any other error, and forgets the
+ * stored upload after a client error, although the server still has its data.
+ *
+ * @since 1.3.0
+ *
+ * @param {number} status Response status.
+ * @throws {RetryRequestError|KeepUploadError} If the response says nothing about the upload.
+ */
+function checkResumeResponse( status ) {
+	// 404: session deleted, 410: session expired, 423: locked, which tus retries itself.
+	if ( status < 400 || [ 404, 410, 423 ].includes( status ) ) {
+		return;
+	}
+
+	if ( status >= 500 || 429 === status ) {
+		throw new RetryRequestError(
+			'tus: retrying the request because the server is busy.'
+		);
+	}
+
+	throw new KeepUploadError( `tus: could not resume, status ${ status }.` );
 }
 
 /**
@@ -823,6 +862,10 @@ function createTusUpload( file, callbacks ) {
 				throw new RetryRequestError(
 					'tus: retrying the request after adapting to the server.'
 				);
+			}
+
+			if ( 'HEAD' === getRequestMethod( req ) ) {
+				checkResumeResponse( status );
 			}
 		},
 		onProgress: ( bytesUploaded, bytesTotal ) => {

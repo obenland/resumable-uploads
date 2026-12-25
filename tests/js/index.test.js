@@ -931,7 +931,7 @@ describe( 'connection drops', () => {
 		expect( onShouldRetry( requestError( 0 ), 0 ) ).toBe( true );
 	} );
 
-	it.each( [ 500, 502, 503, 409, 423 ] )(
+	it.each( [ 500, 502, 503, 409, 423, 429 ] )(
 		'retries a %i response',
 		( status ) => {
 			const { onShouldRetry } = getOptions();
@@ -948,6 +948,42 @@ describe( 'connection drops', () => {
 			expect( onShouldRetry( requestError( status ), 0 ) ).toBe( false );
 		}
 	);
+
+	/*
+	 * After a HEAD response that passes, tus starts over unless it's a 2xx.
+	 * Only a deleted or expired upload may do that.
+	 */
+	it.each( [
+		[ 200, 'pass' ],
+		[ 404, 'pass' ],
+		[ 410, 'pass' ],
+		[ 429, 'retry' ],
+		[ 503, 'retry' ],
+		[ 401, 'fail' ],
+		[ 403, 'fail' ],
+	] )( 'treats a %i response to a resume as “%s”', async ( status, want ) => {
+		// Nothing left to adapt to: overrides are on and there is no nonce endpoint.
+		window.uploadsUnleashed.methodOverride = true;
+		const { onAfterResponse, onShouldRetry } = getOptions();
+		const req = {
+			getMethod: () => 'POST',
+			getHeader: ( name ) =>
+				'X-HTTP-Method-Override' === name ? 'HEAD' : 'test-nonce',
+		};
+
+		const outcome = await onAfterResponse( req, {
+			getStatus: () => status,
+			getBody: () => '',
+		} ).then(
+			() => 'pass',
+			( causingError ) =>
+				onShouldRetry( { originalRequest: req, causingError }, 0 )
+					? 'retry'
+					: 'fail'
+		);
+
+		expect( outcome ).toBe( want );
+	} );
 
 	it( 'sends requests right away while online', async () => {
 		const { onBeforeRequest } = getOptions();
