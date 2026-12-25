@@ -115,7 +115,7 @@ npm run start:tests -- --xdebug=coverage
 ```
 
 ```bash
-# Run the tests and list lines that aren’t covered
+# Run the tests and list lines that aren't covered
 npm run test:coverage
 ```
 
