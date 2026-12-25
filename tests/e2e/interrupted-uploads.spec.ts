@@ -75,6 +75,16 @@ test.describe( 'Interrupted uploads', () => {
 		await interruptUpload( page, filePath );
 
 		await page.goto( '/wp-admin/post-new.php' );
+		await page.waitForFunction( () =>
+			( window as any ).wp?.data
+				?.select( 'core/editor' )
+				?.getCurrentPostId?.()
+		);
+		await page.evaluate( () =>
+			( window as any ).wp.data
+				.dispatch( 'core/preferences' )
+				.set( 'core/edit-post', 'welcomeGuide', false )
+		);
 		await expect(
 			page
 				.getByTestId( 'snackbar' )

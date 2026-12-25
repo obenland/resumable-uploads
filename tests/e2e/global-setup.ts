@@ -33,6 +33,7 @@ export default async function globalSetup( config: FullConfig ) {
 				'/?rest_route=/wp/v2/media&per_page=100&_fields=id,date_gmt',
 				{ headers }
 			);
+			expect( attachments.status() ).toBe( 200 );
 			uploaded = ( await attachments.json() ).filter(
 				( { date_gmt: date }: { date_gmt: string } ) =>
 					Date.parse( `${ date }Z` ) >= startedAt
