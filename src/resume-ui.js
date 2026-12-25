@@ -340,8 +340,9 @@ function removeListItem( li, moveFocus ) {
 		// A sibling waiting for discard confirmation has its Resume button hidden.
 		(
 			sibling.querySelector( '.cancel-discard' ) ||
-			sibling.querySelector( '.resume-upload' )
-		)?.focus();
+			sibling.querySelector( '.resume-upload' ) ||
+			sibling
+		).focus();
 	} else {
 		document.getElementById( 'plupload-browse-button' )?.focus();
 	}
@@ -499,18 +500,17 @@ function renderPendingUploads( pending ) {
 									uploadUrl === item.uploadUrl
 							)
 						) {
-							removeListItem( li, true );
-							speak(
-								sprintf(
-									/* translators: 1: filename */
-									__(
-										'The upload of %1$s is no longer interrupted.',
-										'uploads-unleashed'
-									),
-									item.filename
+							// Without the row, it would look like the upload was discarded.
+							li.textContent = sprintf(
+								/* translators: 1: filename */
+								__(
+									'%1$s was already resumed or discarded in another tab.',
+									'uploads-unleashed'
 								),
-								'polite'
+								item.filename
 							);
+							li.tabIndex = -1;
+							li.focus();
 							return;
 						}
 

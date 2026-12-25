@@ -354,7 +354,7 @@ describe( 'discard button', () => {
 		expect( list.children.length ).toBe( 0 );
 	} );
 
-	it( 'only removes an item that another tab has resumed meanwhile', async () => {
+	it( 'says so instead of discarding an upload that another tab has resumed meanwhile', async () => {
 		setupDOM();
 		const { discardPendingUpload, getInterruptedUploads } =
 			await importModule( [
@@ -366,7 +366,11 @@ describe( 'discard button', () => {
 		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
 
 		expect( discardPendingUpload ).not.toHaveBeenCalled();
-		expect( document.querySelector( 'li' ) ).toBeNull();
+		const li = document.querySelector( 'li' );
+		expect( li.textContent ).toBe(
+			'test.txt was already resumed or discarded in another tab.'
+		);
+		expect( document.activeElement ).toBe( li );
 	} );
 
 	it( 'hides container when last item is discarded', async () => {
