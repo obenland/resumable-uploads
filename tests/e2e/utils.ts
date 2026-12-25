@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { expect } from '@playwright/test';
 import type { Locator, Page, Request, TestInfo } from '@playwright/test';
 
@@ -105,6 +106,24 @@ export async function createTextFile(
 	await fs.writeFile( filePath, content );
 
 	return filePath;
+}
+
+/**
+ * Returns the fixture image padded past the size up to which core uploads files.
+ *
+ * Image decoders ignore the padding after the end of the image.
+ *
+ * @param size File size in bytes. Default: just over one chunk.
+ * @return File contents.
+ */
+export async function createLargeImage(
+	size = TUS_CHUNK_SIZE + 1024
+): Promise< Buffer > {
+	const image = await fs.readFile(
+		path.resolve( __dirname, 'fixtures/test-image.png' )
+	);
+
+	return Buffer.concat( [ image, Buffer.alloc( size - image.length ) ] );
 }
 
 /**

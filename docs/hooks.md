@@ -53,6 +53,29 @@ add_filter( 'uploads_unleashed_max_chunk_size', function( $max_chunk_size, $requ
 
 ---
 
+### `uploads_unleashed_resumable_threshold`
+
+Override the size up to which files are uploaded the standard WordPress way. Larger files use resumable uploads.
+
+The default is 5 MB, the size of one chunk: a smaller file gains nothing from a resumable upload. It’s lower if `uploads_unleashed_max_chunk_size`, or PHP’s `upload_max_filesize` or `post_max_size`, is lower. If a web server or proxy rejects a file below the threshold with 413, the browser uploads that file in chunks, along with later files of that size.
+
+To decide per file instead, use the JavaScript filter `uploadsUnleashed.shouldUseTus`. It receives `false` for files up to the threshold.
+
+**Since:** 1.3.0
+
+**Parameters:**
+- `$threshold` (int) - Size in bytes. Default `5 * MB_IN_BYTES` or lower.
+
+**Return:** int - Size in bytes. `0` uses resumable uploads for every file.
+
+**Example:**
+```php
+// Use resumable uploads for every file, however small.
+add_filter( 'uploads_unleashed_resumable_threshold', '__return_zero' );
+```
+
+---
+
 ### `uploads_unleashed_upload_expiration`
 
 Override how long an upload session lives, in seconds.

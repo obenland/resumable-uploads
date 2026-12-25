@@ -88,6 +88,7 @@ function uploads_unleashed_register_scripts() {
 			'userId'               => get_current_user_id(),
 			'maxConcurrentUploads' => $max_concurrent_uploads,
 			'uploadExpiration'     => Uploads_Unleashed_TUS_Upload_Session::get_expiration(),
+			'resumableThreshold'   => uploads_unleashed_get_resumable_threshold(),
 		)
 	);
 
@@ -126,6 +127,19 @@ function uploads_unleashed_register_scripts() {
 
 	wp_set_script_translations( 'uploads-unleashed-plupload', 'uploads-unleashed' );
 
+	// Register the apiFetch integration (block editor, and images in the Media Library as of WordPress 7.2).
+	$api_fetch_asset = require UPLOADS_UNLEASHED_PLUGIN_DIR . 'build/api-fetch.asset.php';
+
+	wp_register_script(
+		'uploads-unleashed-api-fetch',
+		UPLOADS_UNLEASHED_PLUGIN_URL . 'build/api-fetch.js',
+		$api_fetch_asset['dependencies'],
+		$api_fetch_asset['version'],
+		true
+	);
+
+	wp_set_script_translations( 'uploads-unleashed-api-fetch', 'uploads-unleashed' );
+
 	// Register block editor integration.
 	$block_editor_asset = require UPLOADS_UNLEASHED_PLUGIN_DIR . 'build/block-editor.asset.php';
 
@@ -142,12 +156,50 @@ function uploads_unleashed_register_scripts() {
 add_action( 'init', 'uploads_unleashed_register_scripts' );
 
 /**
+ * Returns the size up to which files are uploaded the standard WordPress way.
+ *
+ * A file that fits into one chunk gains nothing from a resumable upload, as
+ * long as PHP accepts it in a single request.
+ *
+ * @since 1.3.0
+ *
+ * @return int Size in bytes. Larger files use resumable uploads.
+ */
+function uploads_unleashed_get_resumable_threshold(): int {
+	$threshold = min(
+		5 * MB_IN_BYTES, // DEFAULT_CHUNK_SIZE in src/tus-client.js.
+		Uploads_Unleashed_TUS_Controller::get_max_chunk_size( new WP_REST_Request( 'PATCH', '/wp/v2/media' ) ),
+		wp_convert_hr_to_bytes( ini_get( 'upload_max_filesize' ) ),
+		// Leaves room for the other fields of the upload form.
+		wp_convert_hr_to_bytes( ini_get( 'post_max_size' ) ) - 64 * KB_IN_BYTES
+	);
+
+	/**
+	 * Filters the size up to which files are uploaded the standard WordPress way.
+	 *
+	 * Larger files use resumable uploads. Return 0 to use them for every file.
+	 *
+	 * @since 1.3.0
+	 *
+	 * @param int $threshold Size in bytes. Default 5 MB, or the maximum chunk size or PHP's
+	 *                       own upload limit if one of them is lower.
+	 */
+	return max( 0, (int) apply_filters( 'uploads_unleashed_resumable_threshold', $threshold ) );
+}
+
+/**
  * Enqueues the TUS uploader script when media scripts are loaded.
  *
  * @since 0.1.0
+ * @since 1.3.0 Also enqueues the apiFetch integration where core uploads images through the REST API.
  */
 function uploads_unleashed_enqueue_scripts() {
 	wp_enqueue_script( 'uploads-unleashed-plupload' );
+
+	// Since WordPress 7.2, this script takes images from plupload to process them in the browser.
+	if ( wp_script_is( 'media-upload-pipeline' ) ) {
+		wp_enqueue_script( 'uploads-unleashed-api-fetch' );
+	}
 }
 add_action( 'wp_enqueue_media', 'uploads_unleashed_enqueue_scripts' );
 add_action( 'admin_print_scripts-media-new.php', 'uploads_unleashed_enqueue_scripts' );
@@ -170,6 +222,7 @@ add_action( 'admin_print_scripts-media-new.php', 'uploads_unleashed_enqueue_ui' 
  * @since 0.1.0
  */
 function uploads_unleashed_enqueue_block_editor() {
+	wp_enqueue_script( 'uploads-unleashed-api-fetch' );
 	wp_enqueue_script( 'uploads-unleashed-block-editor' );
 }
 add_action( 'enqueue_block_editor_assets', 'uploads_unleashed_enqueue_block_editor' );

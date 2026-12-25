@@ -8,8 +8,10 @@ import {
 	abort,
 	discardPendingUpload,
 	getPendingUploads,
+	lowerResumableThreshold,
 	upload,
 } from '../../src/tus-client';
+import { applyFilters } from '@wordpress/hooks';
 import * as tus from 'tus-js-client';
 
 // Store callbacks for testing
@@ -2154,5 +2156,29 @@ describe( 'ExpiringUrlStorage', () => {
 
 			expect( localStorage.getItem( key ) ).toBeNull();
 		} );
+	} );
+} );
+
+describe( 'resumable threshold', () => {
+	const file = new File( [ 'x'.repeat( 1000 ) ], 'test.txt' );
+	const shouldUseTus = () =>
+		applyFilters( 'uploadsUnleashed.shouldUseTus', true, file );
+
+	it( 'takes over files above the threshold only', () => {
+		window.uploadsUnleashed.resumableThreshold = '1000';
+		expect( shouldUseTus() ).toBe( false );
+
+		window.uploadsUnleashed.resumableThreshold = '999';
+		expect( shouldUseTus() ).toBe( true );
+	} );
+
+	it( 'takes over a file once the host rejected it as too large', () => {
+		window.uploadsUnleashed.resumableThreshold = '5000';
+
+		expect( lowerResumableThreshold( file ) ).toBe( true );
+		expect( shouldUseTus() ).toBe( true );
+
+		// A second rejection must not start another attempt.
+		expect( lowerResumableThreshold( file ) ).toBe( false );
 	} );
 } );

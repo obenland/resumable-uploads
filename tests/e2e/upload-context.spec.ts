@@ -1,6 +1,5 @@
 import { test, expect, type Response } from '@playwright/test';
-import path from 'node:path';
-import { loginAsAdmin } from './utils';
+import { createLargeImage, loginAsAdmin, uniqueFilename } from './utils';
 
 /**
  * End-to-end coverage for the upload context: an upload from the media
@@ -56,7 +55,11 @@ test( 'attaches an upload from the media modal to the post being edited', async 
 	await page
 		.locator( '.media-modal .moxie-shim input[type="file"]' )
 		.first()
-		.setInputFiles( path.resolve( __dirname, 'fixtures/test-image.png' ) );
+		.setInputFiles( {
+			name: uniqueFilename( 'context', 'png' ),
+			mimeType: 'image/png',
+			buffer: await createLargeImage(),
+		} );
 
 	const { id } = ( await ( await completed ).json() ) as { id: number };
 	const attachment = ( await page.evaluate(

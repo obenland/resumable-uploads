@@ -1,7 +1,12 @@
 import { test, expect, type Page, type Request } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { findAttachments, loginAsAdmin } from './utils';
+import {
+	TUS_CHUNK_SIZE,
+	createLargeImage,
+	findAttachments,
+	loginAsAdmin,
+} from './utils';
 
 /**
  * End-to-end coverage for Uploads Unleashed.
@@ -144,13 +149,11 @@ test.describe( 'Uploads Unleashed', () => {
 		await expect( fileInput ).toBeAttached( { timeout: 10000 } );
 
 		const stamp = Date.now();
-		const image = await fs.readFile(
-			path.resolve( __dirname, 'fixtures/test-image.png' )
-		);
+		const buffer = Buffer.alloc( TUS_CHUNK_SIZE + 1024, 'Unleashed\n' );
 		const asUpload = ( index: number ) => ( {
-			name: `multi-${ stamp }-${ index }.png`,
-			mimeType: 'image/png',
-			buffer: image,
+			name: `multi-${ stamp }-${ index }.txt`,
+			mimeType: 'text/plain',
+			buffer,
 		} );
 
 		// A finished item swaps its progress bar for the attachment's edit form.
@@ -184,13 +187,13 @@ test.describe( 'Uploads Unleashed', () => {
 			.locator( '.moxie-shim input[type="file"]' )
 			.first()
 			.setInputFiles( {
-				name: 'fake-image.jpg',
-				mimeType: 'image/jpeg',
-				buffer: Buffer.from( 'not an image' ),
+				name: 'fake-document.pdf',
+				mimeType: 'application/pdf',
+				buffer: Buffer.alloc( TUS_CHUNK_SIZE + 1024, 'not a PDF\n' ),
 			} );
 
 		const uploadError = page.locator( '.upload-error' );
-		await expect( uploadError ).toContainText( 'fake-image.jpg', {
+		await expect( uploadError ).toContainText( 'fake-document.pdf', {
 			timeout: 15000,
 		} );
 		await expect( page.locator( '.attachment.uploading' ) ).toHaveCount(
@@ -221,9 +224,6 @@ test.describe( 'Uploads Unleashed', () => {
 
 		// A valid PNG padded past one 5 MB chunk, so it takes several PATCH requests.
 		const name = `offline-${ Date.now() }`;
-		const image = await fs.readFile(
-			path.resolve( __dirname, 'fixtures/test-image.png' )
-		);
 		const isChunk = ( request: Request ) =>
 			'PATCH' === request.method() &&
 			/wp\/v2\/media\/[0-9a-f-]{36}/.test(
@@ -250,10 +250,7 @@ test.describe( 'Uploads Unleashed', () => {
 			.setInputFiles( {
 				name: `${ name }.png`,
 				mimeType: 'image/png',
-				buffer: Buffer.concat( [
-					image,
-					Buffer.alloc( 12 * 1024 * 1024 ),
-				] ),
+				buffer: await createLargeImage( 12 * 1024 * 1024 ),
 			} );
 
 		await expect.poll( () => chunks ).toBe( 2 );
@@ -281,16 +278,14 @@ test.describe( 'Uploads Unleashed', () => {
 		await page.goto( '/wp-admin/upload.php?mode=grid' );
 		await page.locator( '.page-title-action' ).click();
 
-		const filename = `cached-${ Date.now() }.png`;
+		const filename = `cached-${ Date.now() }.txt`;
 		await page
 			.locator( '.moxie-shim input[type="file"]' )
 			.first()
 			.setInputFiles( {
 				name: filename,
-				mimeType: 'image/png',
-				buffer: await fs.readFile(
-					path.resolve( __dirname, 'fixtures/test-image.png' )
-				),
+				mimeType: 'text/plain',
+				buffer: Buffer.alloc( TUS_CHUNK_SIZE + 1024, 'Unleashed\n' ),
 			} );
 
 		/*
@@ -345,11 +340,9 @@ test.describe( 'Uploads Unleashed', () => {
 			.locator( '.moxie-shim input[type="file"]' )
 			.first()
 			.setInputFiles( {
-				name: `${ name }.png`,
-				mimeType: 'image/png',
-				buffer: await fs.readFile(
-					path.resolve( __dirname, 'fixtures/test-image.png' )
-				),
+				name: `${ name }.txt`,
+				mimeType: 'text/plain',
+				buffer: Buffer.alloc( TUS_CHUNK_SIZE + 1024, 'Unleashed\n' ),
 			} );
 
 		// The grid may not show the upload yet, so wait for the attachment itself.
@@ -368,29 +361,31 @@ test.describe( 'Uploads Unleashed', () => {
 			);
 
 		/**
-		 * Uploads a padded PNG through the media grid and expects one attachment.
+		 * Uploads a padded file through the media grid and expects one attachment.
 		 *
 		 * @param page  Playwright `page` fixture, logged in.
-		 * @param bytes File size to pad the PNG to.
+		 * @param bytes File size to pad the file to.
+		 * @param type  File extension, `png` or `txt`.
 		 */
-		async function expectUploadInGrid( page: Page, bytes: number ) {
+		async function expectUploadInGrid(
+			page: Page,
+			bytes: number,
+			type = 'png'
+		) {
 			await page.goto( '/wp-admin/upload.php?mode=grid' );
 			await page.locator( '.page-title-action' ).click();
 
 			const name = `limits-${ Date.now() }`;
-			const image = await fs.readFile(
-				path.resolve( __dirname, 'fixtures/test-image.png' )
-			);
 			await page
 				.locator( '.moxie-shim input[type="file"]' )
 				.first()
 				.setInputFiles( {
-					name: `${ name }.png`,
-					mimeType: 'image/png',
-					buffer: Buffer.concat( [
-						image,
-						Buffer.alloc( bytes - image.length ),
-					] ),
+					name: `${ name }.${ type }`,
+					mimeType: 'png' === type ? 'image/png' : 'text/plain',
+					buffer:
+						'png' === type
+							? await createLargeImage( bytes )
+							: Buffer.alloc( bytes, 'Unleashed\n' ),
 				} );
 
 			// The grid may not show the upload yet, so wait for the attachment itself.
@@ -421,8 +416,32 @@ test.describe( 'Uploads Unleashed', () => {
 				await route.fallback();
 			} );
 
-			await expectUploadInGrid( page, 3 * MB );
+			await expectUploadInGrid( page, 6 * MB );
 		} );
+
+		for ( const type of [ 'png', 'txt' ] ) {
+			test( `sends a small ${ type } file in chunks after a proxy rejects it in one piece`, async ( {
+				page,
+			} ) => {
+				await loginAsAdmin( page );
+
+				await page.route( '**/*', async ( route ) => {
+					if (
+						( route.request().postDataBuffer()?.length ?? 0 ) > MB
+					) {
+						await route.fulfill( {
+							status: 413,
+							contentType: 'text/html',
+							body: '<html><body>413 Request Entity Too Large</body></html>',
+						} );
+						return;
+					}
+					await route.fallback();
+				} );
+
+				await expectUploadInGrid( page, 1.5 * MB, type );
+			} );
+		}
 
 		test( 'falls back to a method override when a firewall blocks PATCH and HEAD', async ( {
 			page,

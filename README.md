@@ -18,6 +18,7 @@ Uploads Unleashed sends each file in small chunks, using the open [TUS](https://
 
 * **Get past upload size limits.** Upload files larger than PHP's `upload_max_filesize` and `post_max_size`, without editing `php.ini` or asking your host. On a single site, the maximum upload size WordPress shows becomes the free disk space in your uploads folder.
 * **Don't start over.** If a chunk fails, for example because of a network hiccup or a server timeout, it's retried a few times on its own. If that isn't enough, you go offline, or you reload or close the tab, select the same file again within 24 hours and the upload continues from the last chunk the server received.
+* **Small files stay as they are.** Files up to 5 MB, or up to your server’s own upload limit if that’s lower, go through WordPress’s regular upload. If your host rejects one of them as too large, it’s sent in chunks, too.
 * **Nothing to set up.** Activate it and upload the way you always do. There's no settings page.
 
 ### Where it works
@@ -43,7 +44,7 @@ Plugins that only raise the upload limit can't go past what PHP and your host al
 ### For developers
 
 * **TUS 1.0 endpoint.** `POST /wp-json/wp/v2/media` with an `Upload-Length` header creates an upload, and `/wp-json/wp/v2/media/<uuid>` takes `HEAD`, `PATCH` and `DELETE`. Supported extensions: creation, expiration, termination and checksum (SHA-256, SHA-1, MD5). Clients that can't send `PATCH`, `HEAD` or `DELETE` can send a `POST` with `X-HTTP-Method-Override`. Requests authenticate like any other REST API request.
-* **Hooks.** PHP filters and actions let you change the maximum upload and chunk sizes, validate or replace finalization, and react to each step of an upload. The JavaScript filter `uploadsUnleashed.shouldUseTus` decides per file whether to use resumable uploads, and `uploadsUnleashed.allowFallback` controls the block editor fallback. See the [hooks reference](https://github.com/obenland/uploads-unleashed/blob/trunk/docs/hooks.md).
+* **Hooks.** PHP filters and actions let you change the maximum upload and chunk sizes, validate or replace finalization, and react to each step of an upload. The PHP filter `uploads_unleashed_resumable_threshold` changes the size from which files use resumable uploads, the JavaScript filter `uploadsUnleashed.shouldUseTus` decides per file whether to use resumable uploads, and `uploadsUnleashed.allowFallback` controls the block editor fallback. See the [hooks reference](https://github.com/obenland/uploads-unleashed/blob/trunk/docs/hooks.md).
 * **WP-CLI.** `wp tus list` shows uploads in progress, `wp tus cancel <upload-id>` cancels one, and `wp tus cleanup` removes expired ones.
 * **Source and issues** on [GitHub](https://github.com/obenland/uploads-unleashed).
 
@@ -57,7 +58,7 @@ Plugins that only raise the upload limit can't go past what PHP and your host al
 
 ### How do I fix "The uploaded file exceeds the upload_max_filesize directive in php.ini"?
 
-That error comes from PHP's `upload_max_filesize` setting, which caps the size of a single upload request. With Uploads Unleashed active, uploads from the Media Library, Add New Media, the media modal and the block editor are sent in 5 MB chunks, so each request stays far below that limit. You don't need to change `php.ini`, `.htaccess` or `wp-config.php`.
+That error comes from PHP's `upload_max_filesize` setting, which caps the size of a single upload request. With Uploads Unleashed active, larger files from the Media Library, Add New Media, the media modal and the block editor are sent in chunks of up to 5 MB, which that setting doesn’t apply to. You don't need to change `php.ini`, `.htaccess` or `wp-config.php`.
 
 ### How do I fix "This file exceeds the maximum upload size for this site"?
 

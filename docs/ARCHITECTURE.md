@@ -18,8 +18,8 @@ The plugin enables resumable, chunked file uploads in WordPress by:
 │                             Frontend                            │
 ├─────────────────────────────────────────────────────────────────┤
 │  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐  │
-│  │   plupload.js   │  │ block-editor.js │  │   resume-ui.js  │  │
-│  │ (Media Library) │  │  (Block Editor) │  │(Pending Uploads)│  │
+│  │   plupload.js   │  │   api-fetch.js  │  │   resume-ui.js  │  │
+│  │ (Media Library) │  │ (Editor, Images)│  │(Pending Uploads)│  │
 │  └────────┬────────┘  └────────┬────────┘  └────────┬────────┘  │
 │           │                    │                    │           │
 │           ▼                    ▼                    ▼           │
@@ -62,8 +62,10 @@ The main TUS client wrapper built on `tus-js-client`, exposed to other scripts a
 - `abort(tusUpload)` - Cancels an in-progress upload and cleans up storage
 - `getPendingUploads()` - Lists resumable uploads from localStorage
 - `discardPendingUpload(pendingUpload)` - Deletes a pending upload on the server and locally
+- `lowerResumableThreshold(file)` - Makes files of this size use resumable uploads, after the host rejected one as too large
 
 **Key Features:**
+- Leaves files up to 5 MB (one chunk), or up to PHP’s own upload limit if that’s lower, to WordPress (`uploads_unleashed_resumable_threshold`), through a default `uploadsUnleashed.shouldUseTus` filter
 - 5 MB chunks, or the server's `uploads_unleashed_max_chunk_size` if lower; halved after a 413 from a proxy, down to 256 KB
 - Sends HEAD, PATCH and DELETE as POST with `X-HTTP-Method-Override` once a host blocks them (405, a non-WordPress 403, or PATCH bodies dropped)
 - Retries with a backoff capped at one minute; while the browser is offline, requests wait for the connection to come back
@@ -80,16 +82,22 @@ Integrates with WordPress's plupload-based Media Library:
 - Transforms REST API attachment format to legacy format
 - Works on both `upload.php` and `media-new.php` (which uses a raw plupload instance)
 - Reports server-side rejections through core's upload error UI
+- Uploads a small file in chunks after all if the host rejects it with 413
 
-### block-editor.js - Block Editor Integration
+### api-fetch.js - REST API Uploads
 
-Integrates with the Block Editor's `wp.apiFetch` middleware:
+Integrates with `wp.apiFetch` through a middleware. Loaded in the block editor, and with core's `media-upload-pipeline` script: since WordPress 7.2, that script takes images from plupload on `upload.php`, `media-new.php` and in the media modal, processes them in the browser and uploads the original through `wp.apiFetch`.
 
 - Intercepts POST requests to `/wp/v2/media`
 - Extracts files from FormData
 - Routes to TUS protocol instead
 - Handles AbortSignal for cancellation
 - Falls back to a standard upload if the TUS endpoint is unavailable, and passes server rejections through
+- Uploads a small file in chunks after all if the host rejects it with 413
+
+### block-editor.js - Block Editor Integration
+
+- Shows a notice about interrupted uploads, and resumes one with the file the user picks
 
 ### resume-ui.js - Pending Uploads UI
 
@@ -274,6 +282,7 @@ Manages physical chunk files on disk:
 |--------|---------|
 | `uploads_unleashed_max_upload_size` | Modify max file size |
 | `uploads_unleashed_max_chunk_size` | Modify max chunk size per PATCH |
+| `uploads_unleashed_resumable_threshold` | Modify the size up to which core uploads files |
 | `uploads_unleashed_upload_expiration` | Modify how long an idle upload lives |
 | `uploads_unleashed_chunk_dir` | Move the chunk directory (required for S3/VIP uploads) |
 | `uploads_unleashed_session_data` | Add custom session data |
