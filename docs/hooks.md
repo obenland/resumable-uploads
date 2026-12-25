@@ -249,7 +249,7 @@ add_filter( 'uploads_unleashed_finalize_upload', function( $result, $upload_id, 
 Filter the attachment data returned after successful finalization. Add custom fields to the response.
 
 **Parameters:**
-- `$attachment_data` (array) - The attachment data from `wp_prepare_attachment_for_js()`.
+- `$attachment_data` (array) - The attachment data in the format of core’s REST API (`GET /wp/v2/media/{id}?context=edit`).
 - `$attachment_id` (int) - The attachment ID.
 - `$upload_data` (array) - The upload session data.
 
@@ -276,7 +276,7 @@ add_filter( 'uploads_unleashed_attachment_data', function( $data, $attachment_id
 
 Override how many uploads run in parallel in the browser. Further files wait until an upload finishes. The limit applies to every upload that goes through the TUS client, in the Media Library, the block editor, and `media-new.php`.
 
-Each running upload keeps a PHP worker busy with its current chunk. On hosts with only a few PHP workers, too many parallel uploads lead to 503 errors, so lower the limit there. Raise it on servers with many workers to upload batches of small files faster. The value is clamped to a minimum of 1.
+Each running upload keeps a PHP worker busy with its current chunk. On hosts with only a few PHP workers, too many parallel uploads lead to 503 errors, so lower the limit there. Raise it on servers with many workers to upload several large files faster, for example when they’re dropped into the block editor together. The value is clamped to a minimum of 1.
 
 **Since:** 1.2.0
 

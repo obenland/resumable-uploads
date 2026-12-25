@@ -6,7 +6,7 @@ This document describes the architecture of the Uploads Unleashed plugin, which 
 
 The plugin enables resumable, chunked file uploads in WordPress by:
 
-1. Intercepting standard WordPress media uploads
+1. Intercepting media uploads of large files; smaller ones stay with WordPress’s regular upload
 2. Routing them through a TUS-compliant REST API
 3. Storing chunks temporarily until the upload completes
 4. Creating WordPress attachments from completed uploads
@@ -80,7 +80,7 @@ Integrates with WordPress's plupload-based Media Library:
 
 - Wraps `wp.Uploader` constructor to intercept new instances
 - Binds to `BeforeUpload` event to redirect uploads to TUS
-- Transforms REST API attachment format to legacy format
+- Hands the finished attachment to core in the format each screen expects: its ID on `media-new.php`, `wp_prepare_attachment_for_js()` data elsewhere
 - Works on both `upload.php` and `media-new.php` (which uses a raw plupload instance)
 - Reports server-side rejections through core's upload error UI
 - Uploads a small file in chunks after all if the host rejects it with 413
@@ -104,7 +104,7 @@ Integrates with `wp.apiFetch` through a middleware. Loaded in the block editor, 
 
 Displays interrupted uploads that can be resumed:
 
-- Parses localStorage for TUS fingerprints
+- Lists what `getInterruptedUploads()` returns on `media-new.php`, and shows a notice that links there on `upload.php`
 - Shows Resume/Discard buttons; Discard asks for an inline confirmation
 - Uses File System Access API when available
 - Validates file matches before resuming
