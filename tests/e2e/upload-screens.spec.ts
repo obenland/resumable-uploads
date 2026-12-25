@@ -6,7 +6,6 @@ import {
 	getAttachment,
 	getAttachmentFileSize,
 	gotoMediaNew,
-	loginAsAdmin,
 	recordTusRequests,
 	test,
 	uniqueFilename,
@@ -57,10 +56,6 @@ function getBlockAttachmentId( page: Page ): Promise< number | undefined > {
 				.getBlocks()[ 0 ]?.attributes.id
 	);
 }
-
-test.beforeEach( async ( { page } ) => {
-	await loginAsAdmin( page );
-} );
 
 for ( const { name, extension, mimeType, content } of [
 	{

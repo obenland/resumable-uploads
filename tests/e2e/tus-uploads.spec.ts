@@ -9,7 +9,6 @@ import {
 	getAttachmentFileSize,
 	gotoMediaNew,
 	interruptUpload,
-	loginAsAdmin,
 	recordTusRequests,
 	test,
 	uniqueFilename,
@@ -25,10 +24,6 @@ import {
  * the TUS creation request and PATCH chunks to become an attachment.
  */
 test.describe( 'TUS uploads on Media → Add New', () => {
-	test.beforeEach( async ( { page } ) => {
-		await loginAsAdmin( page );
-	} );
-
 	// Since WordPress 7.2, core takes images from plupload and sends them to the REST API.
 	test( 'uploads a large image through TUS', async ( { page } ) => {
 		const requests = recordTusRequests( page );

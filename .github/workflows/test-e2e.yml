@@ -28,8 +28,8 @@ jobs:
                   persist-credentials: false
 
             # The runner image ships MySQL (root/root); starting it beats pulling a service container.
-            - name: Start MySQL
-              run: sudo systemctl start mysql.service
+            - name: Start MySQL in the background
+              run: sudo systemctl start --no-block mysql.service
 
             - name: Setup PHP
               uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -43,36 +43,16 @@ jobs:
               with:
                   node-version-file: '.nvmrc'
 
-            - name: Cache npm downloads
+            - name: Cache Node dependencies
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              id: node-cache
               with:
-                  path: ~/.npm
-                  key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-                  restore-keys: npm-${{ runner.os }}-
+                  path: node_modules
+                  key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json', '.nvmrc') }}
 
             - name: Install Node dependencies
-              run: npm ci --prefer-offline --no-audit --no-fund
-
-            - name: Build assets
-              run: npm run build
-
-            - name: Resolve Playwright version
-              id: playwright
-              run: |
-                  echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-                  echo "image=$ImageOS" >> "$GITHUB_OUTPUT"
-
-            - name: Cache Playwright browsers
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              id: playwright-cache
-              with:
-                  path: ~/.cache/ms-playwright
-                  key: playwright-${{ steps.playwright.outputs.image }}-${{ steps.playwright.outputs.version }}
-
-            # The runner image ships Chrome's system libraries; keying on the image reinstalls them on a new one.
-            - name: Install Playwright browsers
-              if: steps.playwright-cache.outputs.cache-hit != 'true'
-              run: npm run test:e2e:install
+              if: steps.node-cache.outputs.cache-hit != 'true'
+              run: npm ci --no-audit --no-fund
 
             - name: Resolve latest WordPress version
               id: wp
@@ -88,8 +68,14 @@ jobs:
                       !${{ env.WP_E2E_DIR }}/wp-content/debug.log
                   key: wp-e2e-${{ steps.wp.outputs.version }}-${{ hashFiles('bin/start-e2e-wordpress.sh') }}
 
-            - name: Start WordPress
-              run: bin/start-e2e-wordpress.sh root root 127.0.0.1 "$WP_VERSION"
+            - name: Build assets, start WordPress and install the browser
+              # The runner image ships Chrome's system libraries.
+              run: |
+                  node_modules/.bin/playwright install --only-shell chromium &
+                  npm run build
+                  sudo systemctl start mysql.service
+                  bin/start-e2e-wordpress.sh root root 127.0.0.1 "$WP_VERSION"
+                  wait $!
               env:
                   WP_VERSION: ${{ steps.wp.outputs.version }}
 

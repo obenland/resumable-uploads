@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { loginAsAdmin, test } from './utils';
+import { test } from './utils';
 
 /**
  * Keyboard and focus coverage for the interrupted uploads list on
@@ -68,10 +68,6 @@ async function seedPendingUploads(
 }
 
 test.describe( 'Pending uploads keyboard access', () => {
-	test.beforeEach( async ( { page } ) => {
-		await loginAsAdmin( page );
-	} );
-
 	test( 'confirms Discard inline and manages focus', async ( { page } ) => {
 		await seedPendingUploads( page, [
 			{ name: 'keyboard-discard.txt', size: 2048 },

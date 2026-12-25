@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
-import { TUS_CHUNK_SIZE, loginAsAdmin, recordTusRequests, test } from './utils';
+import { TUS_CHUNK_SIZE, recordTusRequests, test } from './utils';
 
 /**
  * End-to-end coverage for the block editor `apiFetch` middleware.
@@ -84,7 +85,6 @@ test.describe( 'Block editor', () => {
 	test( 'uploading an animated GIF creates a single attachment', async ( {
 		page,
 	} ) => {
-		await loginAsAdmin( page );
 		await page.goto( '/wp-admin/post-new.php' );
 		await page.waitForFunction( () =>
 			( window as any ).wp?.data
@@ -112,7 +112,7 @@ test.describe( 'Block editor', () => {
 		} );
 
 		const requests = recordTusRequests( page );
-		const filename = `editor-upload-${ Date.now() }`;
+		const filename = `editor-upload-${ randomUUID() }`;
 		const finalized = page.waitForResponse(
 			( response ) =>
 				decodeURIComponent( response.url() ).includes( '/finalize' ),

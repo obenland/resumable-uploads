@@ -20,6 +20,8 @@ The checks on pull requests don’t use wp-env: `bin/install-wp-tests.sh` (PHPUn
 
 The plugin `require`s the generated `build/*.asset.php` files, so run `npm run build` before PHPUnit, the e2e tests, or loading the site from a fresh clone or worktree; otherwise it fatals.
 
+The e2e tests run in parallel on one site, all signed in as the same admin. Give uploads unique names, don’t rely on what other tests leave behind, and set `lock: '-exclusive-'` on a test that changes the site for the others, like switching the plugin off.
+
 To test resumable uploads, use a file over 5 MB, or return `0` from the `uploads_unleashed_resumable_threshold` filter. Smaller files go through WordPress’s regular upload and don’t test the plugin.
 
 ## Layout

@@ -1,11 +1,11 @@
 import { expect, type Page, type Request } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
 	TUS_CHUNK_SIZE,
 	createLargeImage,
 	findAttachments,
-	loginAsAdmin,
 	test,
 } from './utils';
 
@@ -29,7 +29,6 @@ test.describe( 'Uploads Unleashed', () => {
 	test( 'enqueues its scripts and exposes config on Media → Add New', async ( {
 		page,
 	} ) => {
-		await loginAsAdmin( page );
 		await page.goto( '/wp-admin/media-new.php' );
 
 		// The plupload-shim script the plugin registers should be enqueued
@@ -91,7 +90,6 @@ test.describe( 'Uploads Unleashed', () => {
 	test( 'uploads a file via Media → Add New and the file appears in the library', async ( {
 		page,
 	} ) => {
-		await loginAsAdmin( page );
 		// Navigate directly to the browser-uploader fallback. Modern
 		// WordPress no longer surfaces the link to it on media-new.php
 		// by default, but the URL parameter is still honoured and gives
@@ -104,7 +102,7 @@ test.describe( 'Uploads Unleashed', () => {
 		// Use a filename unique to this test run so the assertion can't
 		// match attachments left over from earlier runs (or other tests
 		// in the same wp-env).
-		const stamp = Date.now();
+		const stamp = randomUUID();
 		const fixtureSrc = path.resolve( __dirname, 'fixtures/test-image.png' );
 		const fixtureCopy = path.resolve(
 			__dirname,
@@ -141,7 +139,6 @@ test.describe( 'Uploads Unleashed', () => {
 	test( 'uploads every file of a multi-file selection via the Media → Add New uploader', async ( {
 		page,
 	} ) => {
-		await loginAsAdmin( page );
 		await page.goto( '/wp-admin/media-new.php' );
 
 		const fileInput = page
@@ -149,7 +146,7 @@ test.describe( 'Uploads Unleashed', () => {
 			.first();
 		await expect( fileInput ).toBeAttached( { timeout: 10000 } );
 
-		const stamp = Date.now();
+		const stamp = randomUUID();
 		const buffer = Buffer.alloc( TUS_CHUNK_SIZE + 1024, 'Unleashed\n' );
 		const asUpload = ( index: number ) => ( {
 			name: `multi-${ stamp }-${ index }.txt`,
@@ -179,7 +176,6 @@ test.describe( 'Uploads Unleashed', () => {
 	test( 'shows the server error when an upload is rejected server-side in the grid', async ( {
 		page,
 	} ) => {
-		await loginAsAdmin( page );
 		await page.goto( '/wp-admin/upload.php?mode=grid' );
 		await page.locator( '.page-title-action' ).click();
 
@@ -219,12 +215,11 @@ test.describe( 'Uploads Unleashed', () => {
 		page,
 		context,
 	} ) => {
-		await loginAsAdmin( page );
 		await page.goto( '/wp-admin/upload.php?mode=grid' );
 		await page.locator( '.page-title-action' ).click();
 
 		// A valid PNG padded past one 5 MB chunk, so it takes several PATCH requests.
-		const name = `offline-${ Date.now() }`;
+		const name = `offline-${ randomUUID() }`;
 		const isChunk = ( request: Request ) =>
 			'PATCH' === request.method() &&
 			/wp\/v2\/media\/[0-9a-f-]{36}/.test(
@@ -274,11 +269,10 @@ test.describe( 'Uploads Unleashed', () => {
 	test( 'keeps the uploaded grid item as the cached attachment model', async ( {
 		page,
 	} ) => {
-		await loginAsAdmin( page );
 		await page.goto( '/wp-admin/upload.php?mode=grid' );
 		await page.locator( '.page-title-action' ).click();
 
-		const filename = `cached-${ Date.now() }.txt`;
+		const filename = `cached-${ randomUUID() }.txt`;
 		await page
 			.locator( '.moxie-shim input[type="file"]' )
 			.first()
@@ -318,7 +312,6 @@ test.describe( 'Uploads Unleashed', () => {
 	test( 'refreshes an expired REST nonce during an upload', async ( {
 		page,
 	} ) => {
-		await loginAsAdmin( page );
 		await page.goto( '/wp-admin/upload.php?mode=grid' );
 		await page.locator( '.page-title-action' ).click();
 
@@ -335,7 +328,7 @@ test.describe( 'Uploads Unleashed', () => {
 			}
 		} );
 
-		const name = `nonce-${ Date.now() }`;
+		const name = `nonce-${ randomUUID() }`;
 		await page
 			.locator( '.moxie-shim input[type="file"]' )
 			.first()
@@ -372,10 +365,11 @@ test.describe( 'Uploads Unleashed', () => {
 			bytes: number,
 			type = 'png'
 		) {
+			await page.clock.install();
 			await page.goto( '/wp-admin/upload.php?mode=grid' );
 			await page.locator( '.page-title-action' ).click();
 
-			const name = `limits-${ Date.now() }`;
+			const name = `limits-${ randomUUID() }`;
 			await page
 				.locator( '.moxie-shim input[type="file"]' )
 				.first()
@@ -388,10 +382,16 @@ test.describe( 'Uploads Unleashed', () => {
 							: Buffer.alloc( bytes, 'Unleashed\n' ),
 				} );
 
-			// The grid may not show the upload yet, so wait for the attachment itself.
+			/*
+			 * The grid may not show the upload yet, so wait for the attachment itself.
+			 * Moves the clock, as the client waits up to three seconds between attempts.
+			 */
 			await expect
 				.poll(
-					async () => ( await findAttachments( page, name ) ).length,
+					async () => {
+						await page.clock.fastForward( 3000 );
+						return ( await findAttachments( page, name ) ).length;
+					},
 					{ timeout: 60000 }
 				)
 				.toBe( 1 );
@@ -401,8 +401,6 @@ test.describe( 'Uploads Unleashed', () => {
 		test( 'shrinks chunks when a proxy rejects large request bodies', async ( {
 			page,
 		} ) => {
-			await loginAsAdmin( page );
-
 			// Like nginx's default client_max_body_size of 1 MB.
 			await page.route( uploadRoute, async ( route ) => {
 				if ( ( route.request().postDataBuffer()?.length ?? 0 ) > MB ) {
@@ -423,8 +421,6 @@ test.describe( 'Uploads Unleashed', () => {
 			test( `sends a small ${ type } file in chunks after a proxy rejects it in one piece`, async ( {
 				page,
 			} ) => {
-				await loginAsAdmin( page );
-
 				await page.route( '**/*', async ( route ) => {
 					if (
 						( route.request().postDataBuffer()?.length ?? 0 ) > MB
@@ -446,8 +442,6 @@ test.describe( 'Uploads Unleashed', () => {
 		test( 'falls back to a method override when a firewall blocks PATCH and HEAD', async ( {
 			page,
 		} ) => {
-			await loginAsAdmin( page );
-
 			await page.route( uploadRoute, async ( route ) => {
 				if (
 					[ 'PATCH', 'HEAD', 'DELETE' ].includes(
@@ -470,8 +464,6 @@ test.describe( 'Uploads Unleashed', () => {
 		test( 'falls back to a method override when PATCH bodies get dropped', async ( {
 			page,
 		} ) => {
-			await loginAsAdmin( page );
-
 			// Like WordPress Playground, which loses the body of PATCH requests.
 			await page.route( uploadRoute, async ( route ) => {
 				if ( 'PATCH' === route.request().method() ) {

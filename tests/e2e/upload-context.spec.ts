@@ -1,5 +1,5 @@
 import { expect, type Response } from '@playwright/test';
-import { createLargeImage, loginAsAdmin, test, uniqueFilename } from './utils';
+import { createLargeImage, test, uniqueFilename } from './utils';
 
 /**
  * End-to-end coverage for the upload context: an upload from the media
@@ -31,7 +31,6 @@ function isCompletedTusPatch( response: Response ): boolean {
 test( 'attaches an upload from the media modal to the post being edited', async ( {
 	page,
 } ) => {
-	await loginAsAdmin( page );
 	await page.goto( '/wp-admin/post-new.php' );
 
 	const postId = ( await (

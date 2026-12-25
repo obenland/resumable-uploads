@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import type { Locator, Page, Request, Route } from '@playwright/test';
-import { TUS_CHUNK_SIZE, loginAsAdmin, test } from './utils';
+import { TUS_CHUNK_SIZE, test } from './utils';
 
 /**
  * End-to-end coverage for the block editor's fallback to a standard upload.
@@ -93,7 +94,7 @@ async function uploadTextFile( page: Page ): Promise< Request[] > {
 		.frameLocator( 'iframe[name="editor-canvas"]' )
 		.locator( '.wp-block-file input[type="file"]' )
 		.setInputFiles( {
-			name: `editor-fallback-${ Date.now() }.txt`,
+			name: `editor-fallback-${ randomUUID() }.txt`,
 			mimeType: 'text/plain',
 			buffer: Buffer.alloc( TUS_CHUNK_SIZE + 1024, 'Unleashed\n' ),
 		} );
@@ -112,10 +113,6 @@ function notices( page: Page ): Locator {
 }
 
 test.describe( 'Block editor fallback', () => {
-	test.beforeEach( async ( { page } ) => {
-		await loginAsAdmin( page );
-	} );
-
 	test( 'shows the server message when it rejects the upload', async ( {
 		page,
 	} ) => {

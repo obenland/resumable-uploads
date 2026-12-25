@@ -8,7 +8,6 @@ import {
 	getAttachmentFileSize,
 	gotoMediaNew,
 	interruptUpload,
-	loginAsAdmin,
 	recordTusRequests,
 	test,
 	uniqueFilename,
@@ -22,11 +21,6 @@ import {
  */
 test.describe( 'Interrupted uploads', () => {
 	const size = 2 * TUS_CHUNK_SIZE + 1024;
-
-	test.beforeEach( async ( { page } ) => {
-		await loginAsAdmin( page );
-	} );
-
 	test( 'continue when the same file is selected again', async ( {
 		page,
 	}, testInfo ) => {
@@ -81,6 +75,16 @@ test.describe( 'Interrupted uploads', () => {
 		await interruptUpload( page, filePath );
 
 		await page.goto( '/wp-admin/post-new.php' );
+		await page.waitForFunction( () =>
+			( window as any ).wp?.data
+				?.select( 'core/editor' )
+				?.getCurrentPostId?.()
+		);
+		await page.evaluate( () =>
+			( window as any ).wp.data
+				.dispatch( 'core/preferences' )
+				.set( 'core/edit-post', 'welcomeGuide', false )
+		);
 		await expect(
 			page
 				.getByTestId( 'snackbar' )
