@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { expect } from '@playwright/test';
-import { loginAsAdmin, test, uniqueFilename } from './utils';
+import { test, uniqueFilename } from './utils';
 
 /**
  * The upload endpoint as other TUS clients use it, without the plugin's scripts.
@@ -11,7 +11,6 @@ test.describe( 'TUS endpoint', () => {
 	let headers: Record< string, string >;
 
 	test.beforeEach( async ( { page } ) => {
-		await loginAsAdmin( page );
 		const nonce = await page.request.get(
 			'/wp-admin/admin-ajax.php?action=rest-nonce'
 		);

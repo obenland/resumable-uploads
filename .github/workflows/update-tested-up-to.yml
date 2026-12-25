@@ -187,8 +187,12 @@ jobs:
             - name: Build assets
               run: npm run build
 
-            - name: Start WordPress (latest stable)
-              run: npm run start
+            - name: Start WordPress (latest stable) and install the browser
+              # The runner has the system packages. Installing them again slows down the start of WordPress.
+              run: |
+                  node_modules/.bin/playwright install --only-shell chromium &
+                  npm run start
+                  wait $!
 
             - name: Confirm the site runs the version to announce
               run: |
@@ -197,9 +201,6 @@ jobs:
                   grep -Fxq "$EXPECTED" <<< "$installed"
               env:
                   EXPECTED: ${{ needs.check.outputs.full }}
-
-            - name: Install Playwright browsers
-              run: npm run test:e2e:install
 
             - name: Run Playwright E2E
               run: npm run test:e2e

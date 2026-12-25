@@ -16,77 +16,33 @@ export const TUS_UPLOAD_URL =
 export const TUS_CHUNK_SIZE = 5 * 1024 * 1024;
 
 /**
- * Deletes the interrupted uploads of the page's browser, and the attachments
- * created since the given time.
- *
- * @param page  Playwright `page` fixture.
- * @param since Server time in milliseconds.
- */
-async function deleteUploads( page: Page, since: number ): Promise< void > {
-	const nonce = await page.request.get(
-		'/wp-admin/admin-ajax.php?action=rest-nonce'
-	);
-	// Logged out, so the test didn't upload anything.
-	if ( ! nonce.ok() ) {
-		return;
-	}
-
-	const headers = { 'X-WP-Nonce': await nonce.text() };
-	const { origins } = await page.context().storageState();
-	const interrupted = origins
-		.flatMap( ( { localStorage } ) => localStorage )
-		.filter( ( { name } ) => name.startsWith( 'tus::' ) )
-		.map( ( { value } ) => JSON.parse( value ).uploadUrl );
-	for ( const uploadUrl of interrupted ) {
-		await page.request.delete( uploadUrl, { headers } );
-	}
-
-	const attachments = await page.request.get(
-		'/?rest_route=/wp/v2/media&per_page=100&_fields=id,date_gmt',
-		{ headers }
-	);
-	for ( const attachment of await attachments.json() ) {
-		if ( Date.parse( `${ attachment.date_gmt }Z` ) >= since ) {
-			const deleted = await page.request.delete(
-				`/?rest_route=/wp/v2/media/${ attachment.id }&force=true`,
-				{ headers }
-			);
-			expect( deleted.ok() ).toBe( true );
-		}
-	}
-}
-
-/**
- * Playwright's `test`, which also deletes the uploads a test left on the server.
+ * Playwright's `test`, which also deletes the interrupted uploads a test left on the server.
  */
 export const test = base.extend< { cleanUpUploads: void } >( {
 	cleanUpUploads: [
 		async ( { page }, use ) => {
-			const response = await page.request.get( '/wp-login.php' );
-
 			await use();
 
-			await deleteUploads( page, Date.parse( response.headers().date ) );
+			const { origins } = await page.context().storageState();
+			const interrupted = origins
+				.flatMap( ( { localStorage } ) => localStorage )
+				.filter( ( { name } ) => name.startsWith( 'tus::' ) )
+				.map( ( { value } ) => JSON.parse( value ).uploadUrl );
+			if ( ! interrupted.length ) {
+				return;
+			}
+
+			const nonce = await page.request.get(
+				'/wp-admin/admin-ajax.php?action=rest-nonce'
+			);
+			const headers = { 'X-WP-Nonce': await nonce.text() };
+			for ( const uploadUrl of interrupted ) {
+				await page.request.delete( uploadUrl, { headers } );
+			}
 		},
 		{ auto: true },
 	],
 } );
-
-/**
- * Logs in as the wp-env default admin (admin / password).
- *
- * Sends the login form as a request: the login screen moves the focus shortly
- * after it loads, which can put the typed password into the username field.
- *
- * @param page Playwright `page` fixture for the current browser context.
- */
-export async function loginAsAdmin( page: Page ): Promise< void > {
-	const response = await page.request.post( '/wp-login.php', {
-		form: { log: 'admin', pwd: 'password' },
-		maxRedirects: 0,
-	} );
-	expect( response.status() ).toBe( 302 );
-}
 
 /**
  * Finds attachments through the REST API, as the logged-in user.

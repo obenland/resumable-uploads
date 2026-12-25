@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { loginAsAdmin, test } from './utils';
+import { test } from './utils';
 
 /**
  * Switches the plugin on or off on the Plugins screen, unless it already is.
@@ -48,17 +48,19 @@ test.afterEach( async ( { page } ) => {
 	await switchPlugin( page, 'Activate' );
 } );
 
-test( 'raises the maximum upload size as soon as the plugin is activated', async ( {
-	page,
-} ) => {
-	await loginAsAdmin( page );
-	await switchPlugin( page, 'Deactivate' );
-	const withoutPlugin = await getMaximumUploadSize( page );
-	expect( withoutPlugin ).toBeGreaterThan( 0 );
+// Other tests need the plugin, so none may run at the same time.
+test(
+	'raises the maximum upload size as soon as the plugin is activated',
+	{ lock: '-exclusive-' },
+	async ( { page } ) => {
+		await switchPlugin( page, 'Deactivate' );
+		const withoutPlugin = await getMaximumUploadSize( page );
+		expect( withoutPlugin ).toBeGreaterThan( 0 );
 
-	await switchPlugin( page, 'Activate' );
+		await switchPlugin( page, 'Activate' );
 
-	expect( await getMaximumUploadSize( page ) ).toBeGreaterThan(
-		withoutPlugin
-	);
-} );
+		expect( await getMaximumUploadSize( page ) ).toBeGreaterThan(
+			withoutPlugin
+		);
+	}
+);

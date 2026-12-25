@@ -71,7 +71,7 @@ fi
 ln -sfn "$PLUGIN_DIR" "$WP_E2E_DIR/wp-content/plugins/uploads-unleashed"
 rm -rf "$WP_E2E_DIR/wp-content/uploads"
 
-# Same debug settings as .wp-env.json.
+# Same debug settings as .wp-env.json, but with the minified scripts that visitors get, which load faster.
 # shellcheck disable=SC2016 # PHP code, not shell.
 php -r '
 	list( , $dir, $name, $user, $pass, $host ) = $argv;
@@ -82,7 +82,7 @@ php -r '
 			"username_here"      => $user,
 			"password_here"      => $pass,
 			"localhost"          => $host,
-			"define( \x27WP_DEBUG\x27, false );" => "define( \x27WP_DEBUG\x27, true );\ndefine( \x27WP_DEBUG_LOG\x27, true );\ndefine( \x27SCRIPT_DEBUG\x27, true );",
+			"define( \x27WP_DEBUG\x27, false );" => "define( \x27WP_DEBUG\x27, true );\ndefine( \x27WP_DEBUG_LOG\x27, true );",
 		)
 	);
 	file_put_contents( "$dir/wp-config.php", $config );

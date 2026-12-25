@@ -8,7 +8,6 @@ import {
 	getAttachmentFileSize,
 	gotoMediaNew,
 	interruptUpload,
-	loginAsAdmin,
 	recordTusRequests,
 	test,
 	uniqueFilename,
@@ -22,11 +21,6 @@ import {
  */
 test.describe( 'Interrupted uploads', () => {
 	const size = 2 * TUS_CHUNK_SIZE + 1024;
-
-	test.beforeEach( async ( { page } ) => {
-		await loginAsAdmin( page );
-	} );
-
 	test( 'continue when the same file is selected again', async ( {
 		page,
 	}, testInfo ) => {
