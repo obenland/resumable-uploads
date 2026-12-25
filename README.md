@@ -4,7 +4,7 @@ Tags: upload limit, large file upload, max upload file size, resumable upload, c
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -122,6 +122,17 @@ WordPress handles uploads the way it normally does again, and files you already 
 1. Add New Media lists an interrupted 1.5 GB upload at 30% with Resume and Discard buttons. The maximum upload file size shows free disk space, not PHP's limit.
 
 ## Changelog
+
+### 1.3.0
+* Resumable uploads only take over large files, including large images on WordPress 7.2 by @obenland in #298
+* Paid WooCommerce downloads stay in the protected folder by @obenland in #299
+* Media screens work on hosts that disable disk_free_space() by @obenland in #300
+* Uploads continue where they stopped when the server is briefly overloaded by @obenland in #301
+* Uploads running in another tab no longer show as interrupted by @obenland in #302
+* Uploaded files keep their original name as title by @obenland in #303
+* Clean up the 1.2.0 changelog entry by @obenland in #268
+* Keep Dependabot PRs out of the changelog and require a changelog label by @obenland in #267
+* Fix security alerts in development tools that Dependabot can’t resolve by @obenland in #304
 
 ### 1.2.0
 * Add a WordPress Playground blueprint for the Live Preview by @obenland in #232
