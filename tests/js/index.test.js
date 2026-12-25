@@ -949,10 +949,7 @@ describe( 'connection drops', () => {
 		}
 	);
 
-	/*
-	 * After a HEAD response that passes, tus starts over unless it's a 2xx.
-	 * Only a deleted or expired upload may do that.
-	 */
+	// Of these errors, only 404 and 410 may pass, since tus then starts over from the first byte.
 	it.each( [
 		[ 200, 'pass' ],
 		[ 404, 'pass' ],
