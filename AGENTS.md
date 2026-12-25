@@ -35,7 +35,7 @@ To test resumable uploads, use a file over 5 MB, or return `0` from the `uploads
 - New filters and actions are documented in `docs/hooks.md` and the Extension Points tables in `docs/ARCHITECTURE.md`.
 - Comments: `/** */` docblocks on every function, class, property and constant; `/* */` for multi-line comments in a function body; never stack `//` lines.
 - JS tests use Vitest, not Jest. `vitest.config.mjs` swaps `@wordpress/data`, `@wordpress/i18n` and `@wordpress/notices` for mocks, but `@uploads-unleashed/tus-client` is the real source; mock it with `vi.mock( '../../src/tus-client' )`. For a fresh module, call `vi.resetModules()` and re-`import()` it.
-- The `overrides` in `package.json` bring security fixes to development tools that Dependabot can’t update. Each only applies to the version range of the parent package in its key, so when an update leaves that range, remove or adapt the override.
+- The `overrides` in `package.json` bring security fixes to development tools that Dependabot can’t update. Those with a version range in their key only apply to that range of the parent package, so when an update leaves it, remove or adapt the override. Those without one, `markdownlint-cli` and `rimraf`, always apply, so remove them once `@wordpress/scripts` and `@wordpress/env` ask for these versions or newer ones.
 - New top-level files or directories that shouldn’t ship to WordPress.org go in `.distignore`.
 
 ## Pull requests and releases
