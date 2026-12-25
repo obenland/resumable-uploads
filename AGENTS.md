@@ -41,7 +41,7 @@ To test resumable uploads, use a file over 5 MB, or return `0` from the `uploads
 ## Pull requests and releases
 
 - The default branch is `trunk`. Releases are cut by pushing an `X.Y.Z` tag; `release.yml` bumps the plugin version and the changelog itself, so don’t edit either by hand.
-- `README.md` is the WordPress.org page. Changes to it are published as soon as they’re merged, without waiting for a release.
+- `README.md` is the WordPress.org page. Only a changed `Tested up to` is published as soon as it’s merged, like changes to `.wordpress-org/`; everything else in it goes out with the next release.
 - Every PR gets exactly one changelog label: `enhancement`, `bug`, `documentation`, or `maintenance` (CI, tests, tooling). The changelog in the release notes and `README.md` is built from these labels and the PR titles, and the `Changelog label` check fails without one. Dependabot’s `dependencies` label keeps its PRs out of the changelog.
 - The checks for coding standards, JavaScript tests, Playwright, and PHPUnit on PHP 7.4 and 8.4 are required. Don’t add `paths:` filters to their workflows or rename their jobs: a required check that never reports blocks the PR.
 - Pin third-party actions to a full commit SHA with the version in a comment, set `persist-credentials: false` on checkouts, and give each workflow least-privilege `permissions:`.
