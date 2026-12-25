@@ -338,6 +338,22 @@ class Test_Uploads_Unleashed_TUS_Upload_Session extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a session survives an update after its expiration, as when finalizing takes long.
+	 */
+	public function test_update_keeps_expired_session(): void {
+		$expire = static function ( array $session_data ): array {
+			$session_data['expires_at'] = time() - HOUR_IN_SECONDS;
+			return $session_data;
+		};
+		add_filter( 'uploads_unleashed_session_data', $expire );
+		$upload_id = $this->session->create( array( 'length' => 1024 ), new WP_REST_Request( 'POST', '/wp/v2/media' ) );
+		remove_filter( 'uploads_unleashed_session_data', $expire );
+
+		$this->assertTrue( $this->session->update( $upload_id, array( 'attachment_id' => 5 ) ) );
+		$this->assertSame( 5, $this->session->get( $upload_id )['attachment_id'] ?? null );
+	}
+
+	/**
 	 * Tests that update_offset moves the expiration forward, so active uploads don't expire.
 	 */
 	public function test_update_offset_slides_expiration() {

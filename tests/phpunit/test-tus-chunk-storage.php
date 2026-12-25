@@ -591,4 +591,33 @@ class Test_Uploads_Unleashed_TUS_Chunk_Storage extends WP_UnitTestCase {
 		// Only the session length counts, not file size. Orphan is excluded.
 		$this->assertSame( 1000, $total_size );
 	}
+
+	/**
+	 * Tests an upload whose lock file can't be opened isn't finalized.
+	 */
+	public function test_lock_fails_when_lock_file_cannot_be_opened(): void {
+		$lock_path = Uploads_Unleashed_TUS_Chunk_Storage::get_chunk_dir() . 'blocked.lock';
+		wp_mkdir_p( $lock_path );
+
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- PHP reports the failed fopen() too.
+		$lock = @$this->storage->lock( 'blocked' );
+		rmdir( $lock_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+
+		$this->assertFalse( $lock );
+	}
+
+	/**
+	 * Tests a chunk file that can't be read counts as empty instead of causing an error.
+	 */
+	public function test_get_size_returns_zero_for_unreadable_file(): void {
+		$path = $this->storage->get_path( 'unreadable' );
+		$this->storage->append( 'unreadable', 'data', 0 );
+		chmod( $path, 0 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- PHP reports the failed fopen() too.
+		$size = @$this->storage->get_size( 'unreadable' );
+		chmod( $path, 0600 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+
+		$this->assertSame( 0, $size );
+	}
 }

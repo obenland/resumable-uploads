@@ -15,6 +15,7 @@ import {
 // Mock tus-client module
 vi.mock( '../../src/tus-client', () => ( {
 	upload: vi.fn(),
+	lowerResumableThreshold: vi.fn( () => false ),
 } ) );
 
 vi.mock( '@wordpress/hooks', () => ( {
@@ -26,7 +27,7 @@ vi.mock( '@wordpress/i18n', () => ( {
 } ) );
 
 import { applyFilters } from '@wordpress/hooks';
-import { upload } from '../../src/tus-client';
+import { lowerResumableThreshold, upload } from '../../src/tus-client';
 
 // Capture the BeforeUpload handler when it's bound
 let beforeUploadHandler;
@@ -499,6 +500,17 @@ describe( 'handleBeforeUpload', () => {
 
 			window.wp.Uploader = originalUploader;
 		} );
+
+		it( 'works when wp.Uploader has no plupload instance, as in unsupported browsers', async () => {
+			vi.resetModules();
+			const originalUploader = window.wp.Uploader;
+			window.wp.Uploader = vi.fn();
+			await import( '../../src/plupload' );
+
+			expect( new window.wp.Uploader().uploader ).toBeUndefined();
+
+			window.wp.Uploader = originalUploader;
+		} );
 	} );
 
 	describe( 'extendGlobalUploader via jQuery ready', () => {
@@ -522,6 +534,35 @@ describe( 'handleBeforeUpload', () => {
 				} ),
 			} ) );
 			await import( '../../src/plupload' );
+		} );
+
+		it( 'does nothing on screens without a global uploader', async () => {
+			vi.resetModules();
+			let onReady;
+			window.jQuery = vi.fn( () => ( {
+				ready: ( fn ) => {
+					onReady = fn;
+				},
+			} ) );
+			await import( '../../src/plupload' );
+
+			expect( onReady ).not.toThrow();
+			expect( window.uploader ).toBeUndefined();
+		} );
+
+		it( 'still wraps wp.Uploader without jQuery', async () => {
+			vi.resetModules();
+			const { jQuery } = window;
+			const originalUploader = window.wp.Uploader;
+			const unwrapped = vi.fn();
+			window.wp.Uploader = unwrapped;
+			delete window.jQuery;
+
+			await import( '../../src/plupload' );
+
+			expect( window.wp.Uploader ).not.toBe( unwrapped );
+			window.jQuery = jQuery;
+			window.wp.Uploader = originalUploader;
 		} );
 	} );
 
@@ -586,6 +627,7 @@ describe( 'upload queue', () => {
 	const STARTED = 2;
 
 	let tusHandler;
+	let errorHandler;
 	let pending;
 	let events;
 
@@ -724,9 +766,67 @@ describe( 'upload queue', () => {
 		);
 
 		const instance = new window.wp.Uploader();
-		tusHandler = instance.uploader.bind.mock.calls.find(
-			( call ) => call[ 0 ] === 'BeforeUpload'
-		)[ 1 ];
+		const getHandler = ( event ) =>
+			instance.uploader.bind.mock.calls.find(
+				( call ) => call[ 0 ] === event
+			)[ 1 ];
+		tusHandler = getHandler( 'BeforeUpload' );
+		errorHandler = getHandler( 'Error' );
+	} );
+
+	describe( 'when the host rejects a small file', () => {
+		let coreErrorHandler;
+		let up;
+
+		beforeEach( () => {
+			// Small files go out in a single request.
+			applyFilters.mockReturnValueOnce( false );
+			coreErrorHandler = vi.fn();
+			up = createQueueUploader();
+			up.bind( 'Error', errorHandler );
+			up.bind( 'Error', coreErrorHandler );
+			up.addFiles( [ 'a.txt' ] );
+		} );
+
+		it( 'sends it in chunks after a 413, without an error', async () => {
+			const [ file ] = up.files;
+			lowerResumableThreshold.mockReturnValueOnce( true );
+			expect( upload ).not.toHaveBeenCalled();
+
+			up.trigger( 'Error', { status: 413, file } );
+			await new Promise( ( done ) => setTimeout( done, 10 ) );
+
+			expect( coreErrorHandler ).not.toHaveBeenCalled();
+			expect( upload.mock.calls[ 0 ][ 0 ] ).toBe( file.getNative() );
+
+			await settleNext();
+			expect( file.status ).toBe( 5 );
+			expect( uploadCompleteCount() ).toBe( 1 );
+		} );
+
+		it.each( [
+			[ 'another status', 500, true ],
+			[ 'chunks were ruled out', 413, false ],
+		] )(
+			'leaves the error to WordPress: %s',
+			( reason, status, canUseChunks ) => {
+				const [ file ] = up.files;
+				lowerResumableThreshold.mockReturnValue( canUseChunks );
+
+				up.trigger( 'Error', { status, file } );
+
+				lowerResumableThreshold.mockReturnValue( false );
+				expect( coreErrorHandler ).toHaveBeenCalledTimes( 1 );
+				expect( file.status ).toBe( 2 );
+				expect( upload ).not.toHaveBeenCalled();
+			}
+		);
+
+		it( 'leaves errors that are not about a file to WordPress', () => {
+			up.trigger( 'Error', { status: 413 } );
+
+			expect( coreErrorHandler ).toHaveBeenCalledTimes( 1 );
+		} );
 	} );
 
 	describe( 'on upload.php', () => {

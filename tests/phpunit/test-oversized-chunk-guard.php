@@ -188,4 +188,37 @@ class Test_Oversized_Chunk_Guard extends WP_UnitTestCase {
 		$this->assertSame( 413, $response->get_status() );
 		$this->assertSame( 'rest_chunk_too_large', $response->get_data()['code'] );
 	}
+
+	/**
+	 * Tests requests that can't be an oversized chunk keep their body.
+	 *
+	 * @dataProvider data_requests_without_route_or_size
+	 *
+	 * @param string $route          REST route, or an empty string for a page that isn't the REST API.
+	 * @param string $content_length Value of the Content-Length header.
+	 */
+	public function test_keeps_body_without_route_or_size( string $route, string $content_length ): void {
+		$wp                           = $this->make_request( 'PATCH', 200 * MB_IN_BYTES );
+		$wp->query_vars['rest_route'] = $route;
+		$_SERVER['CONTENT_LENGTH']    = $content_length;
+
+		uploads_unleashed_skip_oversized_chunk_body( $wp );
+
+		$this->assertFalse( isset( $GLOBALS['HTTP_RAW_POST_DATA'] ) );
+	}
+
+	/**
+	 * Data provider for test_keeps_body_without_route_or_size().
+	 *
+	 * @return array[] The route and the Content-Length header.
+	 */
+	public function data_requests_without_route_or_size(): array {
+		$route = '/wp/v2/media/00000000-0000-4000-8000-000000000000';
+
+		return array(
+			'page outside the REST API'    => array( '', '209715200' ),
+			'chunk without Content-Length' => array( $route, '' ),
+			'malformed Content-Length'     => array( $route, '209715200, 209715200' ),
+		);
+	}
 }

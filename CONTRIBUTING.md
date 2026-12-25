@@ -56,6 +56,7 @@ PHPUnit tests run inside a separate wp-env tests environment on port 8889:
 ```bash
 npm run start:tests
 npm test
+npm run test:multisite
 ```
 
 To run a specific test file:
@@ -106,7 +107,7 @@ The server keeps running in the background. Rerunning the script replaces it; `p
 
 ### Code Coverage Reports
 
-The coverage configuration is already set up in `phpunit.xml.dist` to analyze the code in the `includes` directory. To generate code coverage reports, you'll need to start the tests environment with Xdebug enabled for coverage:
+Tests cover 100% of the plugin’s own PHP and JavaScript code, and CI fails below that. For PHP, start the tests environment with Xdebug enabled for coverage:
 
 ```bash
 # Start the environment with Xdebug enabled
@@ -114,25 +115,20 @@ npm run start:tests -- --xdebug=coverage
 ```
 
 ```bash
-# Run tests with text coverage report
-npm run test:coverage:text
-```
-
-For a detailed HTML report:
-
-```bash
-# Generate HTML coverage report
+# Run the tests and list lines that aren’t covered
 npm run test:coverage
 ```
 
+This combines PHPUnit on a single site and on multisite, the code that runs while WordPress loads the plugin, opening the plugin files directly, and the WP-CLI command.
+
 ```bash
 # Open the coverage report in your default browser (macOS)
-open coverage/index.html
+open coverage/php/index.html
 ```
 
-The HTML report will be generated in the `coverage` directory, showing a detailed analysis of which lines of code are covered by tests.
+The HTML report shows which lines are covered by which tests.
 
-For JavaScript coverage:
+For JavaScript coverage, with a report in `coverage/js/index.html`:
 
 ```bash
 npm run test:js:coverage

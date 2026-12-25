@@ -286,6 +286,21 @@ class Test_Uploads_Unleashed_TUS_Upload_Context extends WP_Test_REST_TestCase {
 	}
 
 	/**
+	 * Tests that a file in the request doesn't replace the upload that was already moved into place.
+	 */
+	public function test_attachment_is_created_from_moved_upload(): void {
+		$moved   = wp_upload_bits( 'moved.txt', null, 'moved upload' );
+		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
+		$request->set_file_params( array( 'file' => array( 'name' => 'other.txt' ) ) );
+
+		$response = ( new Uploads_Unleashed_TUS_Attachments_Controller( $moved, 'My notes.txt' ) )->create_item( $request );
+
+		$this->assertSame( 201, $response->get_status() );
+		$this->assertSame( $moved['file'], get_attached_file( $response->get_data()['id'] ) );
+		$this->assertSame( 'My notes', get_post( $response->get_data()['id'] )->post_title );
+	}
+
+	/**
 	 * Tests that generate_sub_sizes false skips sub-sizes and returns what the client needs to sideload them.
 	 */
 	public function test_generate_sub_sizes_false_skips_sub_sizes(): void {

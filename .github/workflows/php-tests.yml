@@ -34,6 +34,10 @@ jobs:
                     - php: '8.4'
                       wp: nightly
                       label: WP nightly
+                    # Fails when less than 100% of the plugin's PHP code is covered.
+                    - php: '8.4'
+                      coverage: true
+                      label: coverage
 
         env:
             WP_CORE_DIR: /tmp/wordpress
@@ -54,7 +58,8 @@ jobs:
               with:
                   php-version: ${{ matrix.php }}
                   extensions: dom, curl, libxml, mbstring, mysqli, zip
-                  coverage: none
+                  coverage: ${{ matrix.coverage && 'xdebug' || 'none' }}
+                  tools: ${{ matrix.coverage && 'wp-cli:3.0.1' || '' }}
 
             - name: Cache Composer dependencies
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -130,6 +135,22 @@ jobs:
                   key: ${{ steps.wp-cache.outputs.cache-primary-key }}
 
             - name: Run PHPUnit tests
+              if: ${{ ! matrix.coverage }}
               run: vendor/bin/phpunit
               env:
                   WP_MULTISITE: ${{ matrix.multisite && '1' || '0' }}
+
+            # The WP-CLI command is measured on a real site, which PHPUnit doesn't have.
+            - name: Install a site for WP-CLI
+              if: matrix.coverage
+              run: |
+                  bin/start-e2e-wordpress.sh root root 127.0.0.1 "$WP_VERSION"
+                  mkdir -p ~/.wp-cli
+                  echo "path: $WP_E2E_DIR" > ~/.wp-cli/config.yml
+              env:
+                  WP_E2E_DIR: /tmp/wordpress-e2e
+                  WP_VERSION: ${{ steps.wp.outputs.version }}
+
+            - name: Run PHPUnit tests with coverage
+              if: matrix.coverage
+              run: composer test:coverage

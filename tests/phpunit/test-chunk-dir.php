@@ -177,6 +177,89 @@ class Test_Uploads_Unleashed_Chunk_Dir extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that an upload whose chunk file can't be created fails right away and leaves no session behind.
+	 *
+	 * @since 1.4.0
+	 */
+	public function test_create_upload_fails_when_chunk_file_cannot_be_created(): void {
+		add_filter( 'uploads_unleashed_chunk_dir', $this->chunk_dir_filter );
+
+		$upload_id  = '';
+		$custom_dir = $this->custom_dir;
+		// The directory passes the check at the start of the request, but is gone when the file is created.
+		$replace_dir = function ( array $session ) use ( &$upload_id, $custom_dir ): array {
+			$upload_id = $session['upload_id'];
+			$this->delete_tree( $custom_dir );
+			file_put_contents( $custom_dir, '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			return $session;
+		};
+		add_filter( 'uploads_unleashed_session_data', $replace_dir );
+
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- PHP reports the failed touch() too.
+		$response = @rest_get_server()->dispatch( $this->create_request( 9 ) );
+
+		remove_filter( 'uploads_unleashed_session_data', $replace_dir );
+
+		$this->assertSame( 500, $response->get_status() );
+		$this->assertSame( 'tus_chunk_create_failed', $response->get_data()['code'] );
+		$this->assertNotEmpty( $upload_id );
+		$this->assertNull( ( new Uploads_Unleashed_TUS_Upload_Session() )->get( $upload_id ) );
+	}
+
+	/**
+	 * Tests that a chunk isn't written when its file can't be locked, as on a stream wrapper.
+	 *
+	 * @since 1.4.0
+	 */
+	public function test_append_fails_when_file_cannot_be_locked(): void {
+		add_filter( 'upload_dir', $this->upload_dir_filter );
+		mkdir( $this->wrapper_root . '/uploads/.tus-chunks' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
+
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- PHP reports the missing lock support too.
+		$result = @( new Uploads_Unleashed_TUS_Chunk_Storage() )->append( 'unlockable', 'data', 0 );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'tus_chunk_lock_failed', $result->get_error_code() );
+		$this->assertSame( '', file_get_contents( $this->wrapper_root . '/uploads/.tus-chunks/unlockable.part' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+	}
+
+	/**
+	 * Tests that a chunk is refused when another request canceled the upload while it waited for the lock.
+	 *
+	 * @since 1.4.0
+	 */
+	public function test_append_fails_when_upload_is_canceled_while_waiting_for_lock(): void {
+		if ( ! is_readable( '/proc/locks' ) ) {
+			$this->markTestSkipped( 'Only Linux shows which process waits for a lock.' );
+		}
+
+		add_filter( 'uploads_unleashed_chunk_dir', $this->chunk_dir_filter );
+
+		$storage = new Uploads_Unleashed_TUS_Chunk_Storage();
+		$storage->append( 'canceled', 'first', 0 );
+		clearstatcache();
+
+		// phpcs:disable WordPress.PHP.DiscouragedPHPFunctions, WordPress.WP.AlternativeFunctions -- Only another process can hold the lock while append() waits.
+		$other_request = proc_open(
+			array( PHP_BINARY, dirname( __DIR__ ) . '/stubs/cancel-locked-upload.php', $storage->get_path( 'canceled' ), (string) getmypid() ),
+			array( 1 => array( 'pipe', 'w' ) ),
+			$pipes
+		);
+		$this->assertSame( "locked\n", fgets( $pipes[1] ) );
+
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- PHP reports the missing file too.
+		$result = @$storage->append( 'canceled', 'second', 5 );
+
+		fclose( $pipes[1] );
+		$this->assertSame( 0, proc_close( $other_request ), 'The other request should have seen append() wait for the lock.' );
+		// phpcs:enable WordPress.PHP.DiscouragedPHPFunctions, WordPress.WP.AlternativeFunctions
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'tus_chunk_offset_mismatch', $result->get_error_code() );
+		$this->assertFalse( $storage->exists( 'canceled' ) );
+	}
+
+	/**
 	 * Tests that a local chunk directory makes uploads work with a stream-wrapper uploads dir.
 	 *
 	 * Finalization has to copy the file from the local chunk directory into the wrapper.
@@ -254,6 +337,31 @@ class Test_Uploads_Unleashed_Chunk_Dir extends WP_UnitTestCase {
 		Uploads_Unleashed_TUS_Chunk_Storage::delete_all();
 
 		$this->assertDirectoryDoesNotExist( $this->custom_dir );
+	}
+
+	/**
+	 * Tests that uninstall carries on when PHP can't list the chunk directory because its path is too long.
+	 *
+	 * @since 1.4.0
+	 */
+	public function test_delete_all_carries_on_when_directory_cannot_be_listed(): void {
+		wp_mkdir_p( $this->custom_dir );
+		file_put_contents( $this->custom_dir . '/abc.part', 'data' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		// PHP can open a path of this length, but it can't list it with a pattern added.
+		$long_dir  = str_pad( $this->custom_dir . '/', PHP_MAXPATHLEN - 1, './' );
+		$long_dir  = '/' === substr( $long_dir, -1 ) ? $long_dir : substr( $long_dir, 0, -1 ) . '/';
+		$chunk_dir = static function () use ( $long_dir ): string {
+			return $long_dir;
+		};
+		add_filter( 'uploads_unleashed_chunk_dir', $chunk_dir );
+
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- PHP reports the long pattern too.
+		@Uploads_Unleashed_TUS_Chunk_Storage::delete_all();
+
+		remove_filter( 'uploads_unleashed_chunk_dir', $chunk_dir );
+
+		$this->assertFileExists( $this->custom_dir . '/abc.part' );
 	}
 
 	/**

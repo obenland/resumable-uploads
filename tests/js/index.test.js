@@ -18,6 +18,12 @@ import * as tus from 'tus-js-client';
 // Store callbacks for testing
 let capturedCallbacks = {};
 
+// Many tests replace fetch() and delete it afterwards.
+const nativeFetch = global.fetch;
+
+// A port that browsers and Node refuse to connect to.
+const UNREACHABLE = 'http://127.0.0.1:9/';
+
 // Mock tus-js-client
 vi.mock( 'tus-js-client', () => {
 	const mockUpload = {
@@ -221,6 +227,16 @@ describe( 'upload', () => {
 					filetype: 'application/octet-stream',
 				},
 			} )
+		);
+	} );
+
+	it( 'skips empty values of other plugins in the metadata', () => {
+		upload( new File( [ 'test' ], 'test.txt' ), {
+			params: { empty: '', nothing: null, missing: undefined, zero: 0 },
+		} );
+
+		expect( tus.Upload.mock.calls[ 0 ][ 1 ].metadata.request_params ).toBe(
+			'zero=0'
 		);
 	} );
 
@@ -517,6 +533,20 @@ describe( 'upload', () => {
 			const promise = upload( new File( [ 'test' ], 'test.txt' ) );
 			await flush();
 			tus.Upload.mock.results[ 0 ].value.url = uploadUrl;
+
+			capturedCallbacks.onSuccess( headResponse() );
+
+			await expect( promise ).rejects.toThrow(
+				'Upload completed but no attachment data received'
+			);
+		} );
+
+		it( 'rejects when the answer is not an attachment', async () => {
+			global.fetch = nativeFetch;
+			const promise = upload( new File( [ 'test' ], 'test.txt' ) );
+			await flush();
+			tus.Upload.mock.results[ 0 ].value.url =
+				'data:application/json,{"code":"rest_error"}';
 
 			capturedCallbacks.onSuccess( headResponse() );
 
@@ -1169,6 +1199,55 @@ describe( 'REST nonce', () => {
 		);
 	} );
 
+	it( 'sends no nonce when the page has none', async () => {
+		delete window.uploadsUnleashed.nonce;
+		const { onBeforeRequest } = getOptions();
+		const req = request( 'PATCH', undefined );
+
+		await onBeforeRequest( req );
+
+		expect( req.setHeader ).toHaveBeenCalledWith( 'X-WP-Nonce', '' );
+	} );
+
+	it( 'retries right away when the nonce was refreshed meanwhile', async () => {
+		global.fetch = vi.fn();
+		const { onAfterResponse } = getOptions();
+		const req = request( 'PATCH' );
+		window.uploadsUnleashed.nonce = 'abcdef1234';
+
+		await expect(
+			onAfterResponse( req, response( 403, invalidNonce ) )
+		).rejects.toThrow();
+		expect( global.fetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'does not retry when the nonce endpoint is unreachable', async () => {
+		global.fetch = nativeFetch;
+		window.uploadsUnleashed.nonceEndpoint = UNREACHABLE;
+		const { onAfterResponse } = getOptions();
+
+		await expect(
+			onAfterResponse( request( 'PATCH' ), response( 403, invalidNonce ) )
+		).resolves.toBeUndefined();
+	} );
+
+	it( 'refreshes the apiFetch nonce on a page without the settings of the plugin', async () => {
+		global.fetch = nativeFetch;
+		const { onAfterResponse } = getOptions();
+		window.uploadsUnleashed = undefined;
+		window.wp = {
+			apiFetch: {
+				nonceMiddleware: { nonce: 'test-nonce' },
+				nonceEndpoint: 'data:,abcdef1234',
+			},
+		};
+
+		await expect(
+			onAfterResponse( request( 'PATCH' ), response( 403, invalidNonce ) )
+		).rejects.toThrow();
+		expect( window.wp.apiFetch.nonceMiddleware.nonce ).toBe( 'abcdef1234' );
+	} );
+
 	it( 'refreshes an invalid nonce and retries the request', async () => {
 		global.fetch = mockNonceEndpoint( 'abcdef1234' );
 		const { onAfterResponse, onBeforeRequest, onShouldRetry } =
@@ -1456,7 +1535,46 @@ describe( 'server limits', () => {
 		} );
 	} );
 
+	describe( 'requests too large for the host', () => {
+		const tooLarge = () => ( {
+			message: 'tus: unexpected response',
+			originalResponse: response( 413 ),
+		} );
+
+		it( 'reports a rejected creation request, which has nothing to delete', async () => {
+			const promise = upload( new File( [ 'test' ], 'test.txt' ) );
+
+			capturedCallbacks.onError( tooLarge() );
+
+			await expect( promise ).rejects.toThrow( /too large/i );
+			expect( global.fetch ).not.toHaveBeenCalled();
+		} );
+
+		it( 'forgets the upload even if the server cannot be reached to delete it', async () => {
+			global.fetch = nativeFetch;
+			const progressKey = `tus-progress::${ UNREACHABLE }`;
+			localStorage.setItem( progressKey, '4' );
+			const promise = upload( new File( [ 'test' ], 'test.txt' ) );
+			const tusUpload = tus.Upload.mock.results[ 0 ].value;
+			tusUpload.url = UNREACHABLE;
+
+			capturedCallbacks.onError( tooLarge() );
+
+			// Vitest fails the run if the failed request isn't handled.
+			await expect( promise ).rejects.toThrow( /too large/i );
+			await new Promise( ( resolve ) => setTimeout( resolve, 20 ) );
+			expect( localStorage.getItem( progressKey ) ).toBeNull();
+			tusUpload.url = null;
+		} );
+	} );
+
 	describe( 'method override', () => {
+		it( 'names the HTTP stack, which tus requires', () => {
+			expect( startUpload().httpStack.getName() ).toBe(
+				'MethodOverrideHttpStack'
+			);
+		} );
+
 		const blockedResponses = [
 			[ 'HEAD', response( 405 ) ],
 			[ 'PATCH', response( 405, '<html>Not Allowed</html>' ) ],
@@ -1519,6 +1637,20 @@ describe( 'server limits', () => {
 				'/wp-json/wp/v2/media'
 			);
 			expect( req.getHeader( 'X-HTTP-Method-Override' ) ).toBeUndefined();
+		} );
+
+		it( 'treats a 403 with an empty JSON body as blocked by the host', async () => {
+			const options = startUpload();
+
+			const retried = await retries(
+				options,
+				options.onAfterResponse(
+					request( 'PATCH' ),
+					response( 403, 'null' )
+				)
+			);
+
+			expect( retried ).toBe( true );
 		} );
 
 		it( 'leaves WordPress permission errors alone', async () => {
@@ -1794,6 +1926,28 @@ describe( 'getPendingUploads', () => {
 		expect( localStorage.getItem( key ) ).toBeNull();
 	} );
 
+	it( 'cleans up entries without a value', () => {
+		const key = `tus::tus-br|test.txt|4|1|/wp-json/wp/v2/media|1|7::${
+			Date.now() + 86400000
+		}::1`;
+		localStorage.setItem( key, '' );
+
+		expect( getPendingUploads() ).toEqual( [] );
+		expect( localStorage ).toHaveLength( 0 );
+	} );
+
+	it( 'finds uploads on a page without the settings of the plugin', () => {
+		window.uploadsUnleashed = undefined;
+		localStorage.setItem(
+			`tus::tus-br|test.txt|4|1|/wp-json/wp/v2/media||::${
+				Date.now() + 86400000
+			}::1`,
+			JSON.stringify( { uploadUrl: '/abc' } )
+		);
+
+		expect( getPendingUploads() ).toHaveLength( 1 );
+	} );
+
 	it( 'cleans up entries with wrong fingerprint part count', () => {
 		const futureExpiry = Date.now() + 86400000;
 		const endpoint = '/wp-json/wp/v2/media';
@@ -1905,6 +2059,7 @@ describe( 'getPendingUploads', () => {
 	} );
 
 	it( 'returns nothing when storage is blocked', () => {
+		localStorage.setItem( 'tus::tus-br|test.txt', '{}' );
 		blockStorage();
 
 		expect( getPendingUploads() ).toEqual( [] );
@@ -2101,6 +2256,7 @@ describe( 'ExpiringUrlStorage', () => {
 
 		it( 'finds no previous uploads when storage is blocked', async () => {
 			const urlStorage = getUrlStorage();
+			localStorage.setItem( 'tus::tus-br|test.txt', '{}' );
 			blockStorage();
 
 			await expect(
@@ -2257,6 +2413,22 @@ describe( 'ExpiringUrlStorage', () => {
 			expect( results.length ).toBe( 0 );
 		} );
 
+		it( 'cleans up entries without a value', async () => {
+			upload( new File( [ 'test' ], 'test.txt' ) );
+			const { urlStorage } = tus.Upload.mock.calls[ 0 ][ 1 ];
+			const key = `tus::empty::${ Date.now() + 86400000 }::1`;
+			localStorage.setItem( key, '' );
+
+			expect(
+				await urlStorage.findUploadsByFingerprint( 'empty' )
+			).toEqual( [] );
+			expect(
+				Array.from( { length: localStorage.length }, ( _, i ) =>
+					localStorage.key( i )
+				)
+			).not.toContain( key );
+		} );
+
 		it( 'cleans up entries with malformed JSON', async () => {
 			const file = new File( [ 'test' ], 'test.txt' );
 			upload( file );
@@ -2343,6 +2515,12 @@ describe( 'resumable threshold', () => {
 		expect( shouldUseTus() ).toBe( false );
 
 		window.uploadsUnleashed.resumableThreshold = '999';
+		expect( shouldUseTus() ).toBe( true );
+	} );
+
+	it( 'takes over every file on a page without the settings of the plugin', () => {
+		window.uploadsUnleashed = undefined;
+
 		expect( shouldUseTus() ).toBe( true );
 	} );
 
