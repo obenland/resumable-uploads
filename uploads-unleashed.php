@@ -549,8 +549,9 @@ function uploads_unleashed_filter_upload_size_limit( int $size ): int {
 
 	// On single-site, use available disk space.
 	$upload_dir = wp_upload_dir();
-	// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- disk_free_space may be disabled on some hosts.
-	$available = @disk_free_space( $upload_dir['basedir'] );
+	// Some hosts disable disk_free_space(), and as of PHP 8.0 a disabled function doesn't exist.
+	// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Fails on some hosts, for example outside open_basedir.
+	$available = function_exists( 'disk_free_space' ) ? @disk_free_space( $upload_dir['basedir'] ) : false;
 
 	if ( false === $available ) {
 		// If we can't determine disk space, keep the original limit.
