@@ -11,7 +11,7 @@ import {
 	lowerResumableThreshold,
 	upload,
 } from '../../src/tus-client';
-import { applyFilters } from '@wordpress/hooks';
+import { addFilter, applyFilters, removeFilter } from '@wordpress/hooks';
 import * as tus from 'tus-js-client';
 
 // Store callbacks for testing
@@ -2186,5 +2186,14 @@ describe( 'resumable threshold', () => {
 
 		// A second rejection must not start another attempt.
 		expect( lowerResumableThreshold( file ) ).toBe( false );
+	} );
+
+	it( 'leaves a rejected file alone when another filter opted it out', () => {
+		window.uploadsUnleashed.resumableThreshold = '5000';
+		addFilter( 'uploadsUnleashed.shouldUseTus', 'test/veto', () => false );
+		shouldUseTus();
+
+		expect( lowerResumableThreshold( file ) ).toBe( false );
+		removeFilter( 'uploadsUnleashed.shouldUseTus', 'test/veto' );
 	} );
 } );

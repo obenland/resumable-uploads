@@ -694,24 +694,11 @@ describe( 'tusMiddleware', () => {
 		it( 'uploads in chunks after the host rejected the request as too large', async () => {
 			next.mockRejectedValue( new Response( '<html>', { status: 413 } ) );
 			lowerResumableThreshold.mockReturnValueOnce( true );
-			applyFilters
-				.mockReturnValueOnce( false )
-				.mockReturnValueOnce( true );
 			upload.mockResolvedValue( { id: 8 } );
 
 			expect( await tusMiddleware( options, next ) ).toEqual( { id: 8 } );
 			expect( lowerResumableThreshold ).toHaveBeenCalledWith( file );
 			expect( next ).toHaveBeenCalledTimes( 1 );
-		} );
-
-		it( 'respects a filter that keeps a rejected file from TUS', async () => {
-			next.mockRejectedValue( new Response( '<html>', { status: 413 } ) );
-			lowerResumableThreshold.mockReturnValueOnce( true );
-
-			await expect( tusMiddleware( options, next ) ).rejects.toEqual(
-				expect.objectContaining( { code: 'invalid_json' } )
-			);
-			expect( upload ).not.toHaveBeenCalled();
 		} );
 
 		it( 'throws the parsed error for other rejections', async () => {

@@ -7,7 +7,7 @@
  */
 
 import * as tus from 'tus-js-client';
-import { addFilter } from '@wordpress/hooks';
+import { addFilter, applyFilters } from '@wordpress/hooks';
 import { __ } from '@wordpress/i18n';
 
 /**
@@ -1356,7 +1356,8 @@ export function lowerResumableThreshold( file ) {
 		Math.min( getResumableThreshold(), file.size - 1 )
 	);
 
-	return true;
+	// Other code may keep the file from TUS whatever its size. Documented in src/plupload.js.
+	return applyFilters( 'uploadsUnleashed.shouldUseTus', true, file );
 }
 
 // Leave small files, which gain nothing from chunks, to WordPress.
