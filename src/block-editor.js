@@ -9,7 +9,7 @@
 import { dispatch } from '@wordpress/data';
 import { store as noticesStore } from '@wordpress/notices';
 import { sprintf, _n, __ } from '@wordpress/i18n';
-import { upload, getPendingUploads } from '@uploads-unleashed/tus-client';
+import { upload, getInterruptedUploads } from '@uploads-unleashed/tus-client';
 
 /**
  * Resumes an interrupted upload with the file the user picked.
@@ -17,7 +17,7 @@ import { upload, getPendingUploads } from '@uploads-unleashed/tus-client';
  * @since 1.2.0
  *
  * @param {File}          file    The picked file.
- * @param {Array<Object>} pending Pending uploads from getPendingUploads().
+ * @param {Array<Object>} pending Pending uploads from getInterruptedUploads().
  */
 function resumeFile( file, pending ) {
 	const notices = dispatch( noticesStore );
@@ -88,7 +88,7 @@ function resumeFile( file, pending ) {
  *
  * @since 1.2.0
  *
- * @param {Array<Object>} pending Pending uploads from getPendingUploads().
+ * @param {Array<Object>} pending Pending uploads from getInterruptedUploads().
  */
 function pickFilesToResume( pending ) {
 	const input = document.createElement( 'input' );
@@ -105,8 +105,8 @@ function pickFilesToResume( pending ) {
 /**
  * Shows a snackbar notice if there are pending uploads.
  */
-function showPendingUploadsNotice() {
-	const pending = getPendingUploads();
+async function showPendingUploadsNotice() {
+	const pending = await getInterruptedUploads();
 	if ( pending.length === 0 ) {
 		return;
 	}

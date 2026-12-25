@@ -23,7 +23,7 @@ vi.mock( '@wordpress/a11y', () => ( {
 } ) );
 
 vi.mock( '../../src/tus-client', () => ( {
-	getPendingUploads: vi.fn( () => [] ),
+	getInterruptedUploads: vi.fn( async () => [] ),
 	discardPendingUpload: vi.fn(),
 } ) );
 
@@ -94,7 +94,7 @@ function discardItem( li ) {
 async function importModule( pendingUploads = [] ) {
 	vi.resetModules();
 	const mocks = await import( '../../src/tus-client' );
-	mocks.getPendingUploads.mockReturnValue( pendingUploads );
+	mocks.getInterruptedUploads.mockResolvedValue( pendingUploads );
 	await import( '../../src/resume-ui' );
 	return mocks;
 }
@@ -129,28 +129,6 @@ describe( 'renderPendingUploads', () => {
 
 		// init() exits early when pending.length === 0, so renderPendingUploads is never called.
 		expect( container.style.display ).toBe( 'block' );
-	} );
-
-	it( 'hides container when renderPendingUploads finds no uploads', async () => {
-		const { container } = setupDOM();
-		container.style.display = 'block';
-
-		// First render with uploads to trigger renderPendingUploads.
-		vi.resetModules();
-		const mocks = await import( '../../src/tus-client' );
-		/*
-		 * First call (init): has pending uploads.
-		 * Second call (renderPendingUploads): no pending uploads.
-		 */
-		mocks.getPendingUploads
-			.mockReturnValueOnce( [
-				createPendingUploadEntry( 'test.txt', 1024 ),
-			] )
-			.mockReturnValueOnce( [] );
-		await import( '../../src/resume-ui' );
-
-		// renderPendingUploads was called with no uploads, so container is hidden.
-		expect( container.style.display ).toBe( 'none' );
 	} );
 
 	it( 'renders list items for pending uploads', async () => {
@@ -374,6 +352,25 @@ describe( 'discard button', () => {
 
 		const list = document.querySelector( '.uploads-unleashed-list' );
 		expect( list.children.length ).toBe( 0 );
+	} );
+
+	it( 'says so instead of discarding an upload that another tab has resumed meanwhile', async () => {
+		setupDOM();
+		const { discardPendingUpload, getInterruptedUploads } =
+			await importModule( [
+				createPendingUploadEntry( 'test.txt', 1024 ),
+			] );
+		getInterruptedUploads.mockResolvedValue( [] );
+
+		discardItem( document.querySelector( '.uploads-unleashed-list li' ) );
+		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+		expect( discardPendingUpload ).not.toHaveBeenCalled();
+		const li = document.querySelector( 'li' );
+		expect( li.textContent ).toBe(
+			'test.txt was already resumed or discarded in another tab.'
+		);
+		expect( document.activeElement ).toBe( li );
 	} );
 
 	it( 'hides container when last item is discarded', async () => {

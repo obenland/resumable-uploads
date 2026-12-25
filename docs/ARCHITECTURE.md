@@ -61,6 +61,7 @@ The main TUS client wrapper built on `tus-js-client`, exposed to other scripts a
 - `upload(file, options)` - Promise-based upload with auto-resume, resolves with the attachment
 - `abort(tusUpload)` - Cancels an in-progress upload and cleans up storage
 - `getPendingUploads()` - Lists resumable uploads from localStorage
+- `getInterruptedUploads()` - Lists the resumable uploads that no tab is working on. A tab holds a [Web Lock](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API) for each of its running uploads; browsers don’t offer locks on sites without HTTPS, so there the list includes running uploads
 - `discardPendingUpload(pendingUpload)` - Deletes a pending upload on the server and locally
 - `lowerResumableThreshold(file)` - Makes files of this size use resumable uploads, after the host rejected one as too large
 

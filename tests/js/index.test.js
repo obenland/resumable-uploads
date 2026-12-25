@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	abort,
 	discardPendingUpload,
+	getInterruptedUploads,
 	getPendingUploads,
 	lowerResumableThreshold,
 	upload,
@@ -1643,6 +1644,75 @@ describe( 'settled guard', () => {
 
 		const result = await promise;
 		expect( result ).toEqual( { id: 1 } );
+	} );
+} );
+
+describe( 'getInterruptedUploads', () => {
+	const uploadUrl = '/wp-json/wp/v2/media/abc';
+
+	beforeEach( () => {
+		localStorage.clear();
+		localStorage.setItem(
+			`tus::tus-br|test.txt|4|1|/wp-json/wp/v2/media|1|7::${
+				Date.now() + 86400000
+			}::1`,
+			JSON.stringify( { uploadUrl } )
+		);
+
+		// Stands in for the lock manager, which jsdom doesn't have.
+		const held = new Map();
+		window.navigator.locks = {
+			request: async ( name, callback ) => {
+				const released = held.get( name );
+				const lock = Promise.resolve( released ).then( callback );
+				held.set( name, lock );
+				await lock;
+				if ( held.get( name ) === lock ) {
+					held.delete( name );
+				}
+			},
+			query: async () => ( {
+				held: [ ...held.keys() ].map( ( name ) => ( { name } ) ),
+			} ),
+		};
+	} );
+
+	afterEach( () => {
+		delete window.navigator.locks;
+	} );
+
+	it( 'leaves out an upload until it stops, retries included', async () => {
+		const promise = upload( new File( [ 'test' ], 'test.txt' ) );
+		const options = tus.Upload.mock.calls[ 0 ][ 1 ];
+		const tusUpload = tus.Upload.mock.results[ 0 ].value;
+		tusUpload.url = uploadUrl;
+
+		options.onUploadUrlAvailable();
+		options.onUploadUrlAvailable();
+		expect( await getInterruptedUploads() ).toEqual( [] );
+
+		capturedCallbacks.onError( new Error( 'Connection lost' ) );
+		await expect( promise ).rejects.toThrow();
+		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+		expect( await getInterruptedUploads() ).toHaveLength( 1 );
+		tusUpload.url = null;
+	} );
+
+	it( 'leaves out a resumed upload before the server answers', async () => {
+		upload( new File( [ 'test' ], 'test.txt' ) ).catch( () => {} );
+		// Like resumeFromPreviousUpload(), before any request.
+		const tusUpload = tus.Upload.mock.results[ 0 ].value;
+		tusUpload.url = uploadUrl;
+		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+
+		expect( await getInterruptedUploads() ).toEqual( [] );
+		tusUpload.url = null;
+	} );
+
+	it( 'lists every pending upload without the Web Locks API', async () => {
+		delete window.navigator.locks;
+
+		expect( await getInterruptedUploads() ).toHaveLength( 1 );
 	} );
 } );
 
